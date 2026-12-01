@@ -47,7 +47,8 @@ class DaemonShutdownTest(unittest.TestCase):
                             if row:
                                 break
                         time.sleep(0.03)
-                    self.assertIsNotNone(row, 'Daemon did not create an active session')
+                    if row is None:
+                        self.fail('Daemon did not create an active session')
                     self.assertIsNone(row[2])
                     process.send_signal(signum)
                     output, error = process.communicate(timeout=5)
@@ -58,6 +59,8 @@ class DaemonShutdownTest(unittest.TestCase):
                         ).fetchone()
                         self.assertEqual(connection.execute('PRAGMA integrity_check').fetchone(), ('ok',))
                     self.assertEqual(process.returncode, 0, output + error)
+                    if final is None:
+                        self.fail('The active session record is missing after shutdown')
                     self.assertEqual(final[0], row[1])
                     self.assertIsNotNone(final[1], 'The same session must be closed before exit')
                     self.assertGreaterEqual(final[1], final[0])
