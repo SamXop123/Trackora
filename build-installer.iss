@@ -3,7 +3,7 @@
 
 [Setup]
 AppName=Trackora
-AppVersion=2.3.0
+AppVersion=2.4.0
 AppPublisher=SamXop123
 AppPublisherURL=https://github.com/SamXop123/Trackora
 DefaultDirName={localappdata}\Programs\Trackora
