@@ -23,6 +23,7 @@ from ...utils.formatting import format_duration_compact, format_duration_live
 from ...database.dashboard import _get_app_category
 from ...utils.paths import get_asset_path
 from ...utils.settings import settings_manager
+from trackora.gui.app_deep_dive import AppDeepDiveDialog
 from trackora.gui.ui_common import ChartValueAnimator
 
 from typing import TYPE_CHECKING
@@ -623,12 +624,16 @@ class _ProgressBar(QWidget):
 class _AppRow(QWidget):
     """Row in the Top Applications list with progress bar, hover accent, and smooth animation."""
 
+    clicked = Signal(str)
+
     def __init__(self, name: str = "", seconds: int = 0, ratio: float = 0.0, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFixedHeight(48)
         self._hovered = False
         self._name_str = name
         self._seconds = seconds
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to open App Deep-Dive")
 
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 4, 8, 4)
@@ -663,6 +668,8 @@ class _AppRow(QWidget):
         row.addWidget(self._duration)
 
     def set_data(self, name: str, seconds: int, ratio: float) -> None:
+        self._name_str = name
+        self._seconds = seconds
         self._name.setText(name)
         self._duration.setText(format_duration_compact(seconds))
         self._bar.set_ratio(ratio)
@@ -692,6 +699,10 @@ class _AppRow(QWidget):
         self._hovered = False
         self.update()
 
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._name_str:
+            self.clicked.emit(self._name_str)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -708,6 +719,7 @@ class _TopAppsCard(_Card):
     """Top applications usage list without rank badges, with headers and navigation links."""
 
     view_all_requested = Signal()
+    app_clicked = Signal(str)
     _MAX_VISIBLE = 5
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -749,6 +761,7 @@ class _TopAppsCard(_Card):
         for _ in range(self._MAX_VISIBLE):
             row = _AppRow()
             row.setVisible(False)
+            row.clicked.connect(self.app_clicked.emit)
             self._rows.append(row)
             layout.addWidget(row)
 
@@ -1156,6 +1169,7 @@ class DashboardPage(QWidget):
     reset_date_requested = Signal()
     view_all_requested = Signal()
     custom_date_selected = Signal(object)
+    app_settings_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1272,6 +1286,7 @@ class DashboardPage(QWidget):
         mid_row.addWidget(self._timeline_card, 3)
         self._top_apps_card = _TopAppsCard()
         self._top_apps_card.view_all_requested.connect(self.view_all_requested.emit)
+        self._top_apps_card.app_clicked.connect(self._open_app_deep_dive)
         mid_row.addWidget(self._top_apps_card, 2)
         main.addLayout(mid_row)
         main.addStretch(1)
@@ -1281,6 +1296,18 @@ class DashboardPage(QWidget):
 
     def set_repository(self, repository: DashboardRepository) -> None:
         self._repository = repository
+
+    def _open_app_deep_dive(self, app_name: str) -> None:
+        if not hasattr(self, "_repository") or self._repository is None or not app_name:
+            return
+        dialog = AppDeepDiveDialog(
+            self._repository,
+            app_name,
+            initial_days=1,
+            parent=self,
+        )
+        dialog.app_settings_changed.connect(self.app_settings_changed.emit)
+        dialog.exec()
 
     def _on_view_changed(self, mode: str):
         if mode == "Week":
