@@ -1,0 +1,204 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.4.0). Defaults to v<version> from pyproject.toml."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build Windows binaries
+        shell: pwsh
+        run: |
+          .\build-windows.ps1
+
+      - name: Ensure Inno Setup (>= 6.3) is installed
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 7\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          $needsInstall = $true
+          if ($iscc) {
+            $ver = [version]((Get-Item $iscc).VersionInfo.ProductVersion -replace '[^0-9.].*$', '')
+            if ($ver -ge [version]"6.3.0") {
+              $needsInstall = $false
+            }
+          }
+          if ($needsInstall) {
+            choco upgrade innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            Write-Error "Inno Setup compiler (ISCC.exe) could not be found."
+            exit 1
+          }
+          echo "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Compile Windows Installer (TrackoraSetup.exe)
+        shell: pwsh
+        run: |
+          & "$env:ISCC_PATH" build-installer.iss
+          if (-not (Test-Path "dist-installer\TrackoraSetup.exe")) {
+            Write-Error "TrackoraSetup.exe was not generated."
+            exit 1
+          }
+
+      - name: Upload Windows Installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist-installer/TrackoraSetup.exe
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux Fedora RPM & Tarball
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Fedora RPM build dependencies
+        run: |
+          dnf install -y \
+            rpm-build \
+            rpmdevtools \
+            python3-devel \
+            pyproject-rpm-macros \
+            python3-setuptools \
+            python3-wheel \
+            python3-pyside6 \
+            python3-pyqtgraph \
+            desktop-file-utils \
+            libappstream-glib \
+            rsync \
+            tar \
+            gzip \
+            findutils
+
+      - name: Build Fedora RPM and source tarball
+        run: |
+          chmod +x build-rpm.sh
+          ./build-rpm.sh
+          ls -lh dist/
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/trackora-*.rpm
+            dist/trackora-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List downloaded assets
+        run: ls -lh release-assets/
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: python
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          import os
+          import re
+          from pathlib import Path
+
+          tag = (os.environ.get("INPUT_TAG") or "").strip()
+          if not tag and os.environ.get("REF_TYPE") == "tag":
+              tag = (os.environ.get("REF_NAME") or "").strip()
+
+          if not tag:
+              pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+              m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE)
+              if not m:
+                  raise SystemExit("Could not determine release tag or version")
+              tag = f"v{m.group(1)}"
+
+          version = tag.lstrip("v")
+          body = ""
+          changelog_path = Path("docs/CHANGELOG.md")
+          if changelog_path.exists():
+              text = changelog_path.read_text(encoding="utf-8")
+              pattern = rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)"
+              match = re.search(pattern, text, flags=re.MULTILINE | re.DOTALL)
+              if match:
+                  body = match.group(1).strip()
+
+          Path("release_notes.md").write_text(body, encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"has_notes={'true' if body else 'false'}\n")
+
+      - name: Publish GitHub Release (with Changelog notes)
+        if: steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.notes.outputs.tag }}
+          name: Trackora ${{ steps.notes.outputs.tag }}
+          body_path: release_notes.md
+          files: release-assets/*
+          draft: false
+          prerelease: ${{ contains(steps.notes.outputs.tag, '-') }}
+
+      - name: Publish GitHub Release (auto-generated notes fallback)
+        if: steps.notes.outputs.has_notes != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.notes.outputs.tag }}
+          name: Trackora ${{ steps.notes.outputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*
+          draft: false
+          prerelease: ${{ contains(steps.notes.outputs.tag, '-') }}
