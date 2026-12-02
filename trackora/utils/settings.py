@@ -30,10 +30,9 @@ class SettingsConfig:
     tracking_interval_seconds: int = 3
     excluded_applications: list[str] = field(default_factory=list)
     paused_until: str | None = None
+    app_categories: dict[str, str] = field(default_factory=dict)
     
     # Advanced
-    enable_debug_logging: bool = False
-    show_dev_info: bool = False
     auto_backup_daily: bool = False
 
 
@@ -56,11 +55,11 @@ class SettingsManager:
 
     def load(self, force: bool = False) -> None:
         """Load settings from disk only when file has been modified."""
-        if not self.path.exists():
-            self._rebuild_excluded_cache()
-            return
-            
         try:
+            if not self.path.exists():
+                self._rebuild_excluded_cache()
+                return
+
             mtime = self.path.stat().st_mtime
             if not force and self._last_mtime == mtime:
                 return
@@ -127,6 +126,42 @@ class SettingsManager:
             if item.strip().casefold() != app_clean
         ]
         self.config.excluded_applications = new_list
+        self.save()
+
+    def get_app_categories(self) -> dict[str, str]:
+        self.load()
+        raw = self.config.app_categories
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            str(k).strip().casefold(): str(v).strip()
+            for k, v in raw.items()
+            if str(k).strip() and str(v).strip()
+        }
+
+    def get_app_category_override(self, app_name: str) -> str | None:
+        clean = (app_name or "").strip().casefold()
+        if not clean:
+            return None
+        return self.get_app_categories().get(clean)
+
+    def set_app_category_override(self, app_name: str, category: str | None) -> None:
+        clean = (app_name or "").strip().casefold()
+        if not clean:
+            return
+        current = dict(self.config.app_categories) if isinstance(self.config.app_categories, dict) else {}
+        # Normalize existing keys case-insensitively to prevent duplicates
+        normalized = {
+            str(k).strip().casefold(): str(v).strip()
+            for k, v in current.items()
+            if str(k).strip() and str(v).strip()
+        }
+        cat_clean = (category or "").strip()
+        if not cat_clean or cat_clean.casefold() == "auto":
+            normalized.pop(clean, None)
+        else:
+            normalized[clean] = cat_clean
+        self.config.app_categories = normalized
         self.save()
 
     @staticmethod
