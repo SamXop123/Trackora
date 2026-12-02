@@ -30,6 +30,8 @@ This release introduces the **App Deep-Dive Modal** for inspecting per-app windo
 - **Landing Page Light Theme**: Added light theme support with persistent preference, toggle controls, and `Ctrl+K` Command Palette switching (`T`).
 - **Automated CI Releases**: Added `.github/workflows/release.yml` to build the Windows installer (`TrackoraSetup.exe`), Fedora RPM, and `.tar.gz` release archive automatically on version tags.
 
+---
+
 ## [2.3.0] - 2026-10-23
 
 This release introduces the **Calendar View** — a dedicated monthly view that visualizes your screen time patterns day by day across the entire month. We’ve also streamlined the sidebar navigation to keep your workspace focused on the analytics that matter most.
@@ -57,6 +59,8 @@ This release introduces the **Calendar View** — a dedicated monthly view that 
 ### Fixed (Windows)
 - **UWP App Detection (`ApplicationFrameHost`)**: Resolved `ApplicationFrameHost` container process to correctly identify and log underlying UWP apps (OneNote, Settings, Calculator, Photos).
 - **Store & WhatsApp App Icons**: Enhanced UWP asset scanner to reliably extract high-resolution icons for WhatsApp and Windows Store apps.
+
+---
 
 ## [2.2.0] - 2026-08-15
 
