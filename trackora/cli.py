@@ -6,6 +6,7 @@ import argparse
 import signal
 import sys
 from pathlib import Path
+from types import FrameType
 
 from trackora.services import run_tracking_service
 from trackora.utils.lock import TrackoraAlreadyRunningError
@@ -83,10 +84,11 @@ def main(argv: list[str] | None = None) -> int:
 
     stop: list[bool] = [False]
 
-    def _handle_sigint(_signum, _frame) -> None:
+    def _handle_termination(_signum: int, _frame: FrameType | None) -> None:
         stop[0] = True
 
-    signal.signal(signal.SIGINT, _handle_sigint)
+    signal.signal(signal.SIGINT, _handle_termination)
+    signal.signal(signal.SIGTERM, _handle_termination)
 
     provider = get_default_provider(state_path)
 
