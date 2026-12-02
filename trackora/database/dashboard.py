@@ -14,6 +14,7 @@ from typing import Any
 
 from trackora.models.dashboard import (
     ActiveAppStatus,
+    AppDeepDiveData,
     AppDetailedStats,
     AppUsageSummary,
     DashboardSnapshot,
@@ -22,14 +23,27 @@ from trackora.models.dashboard import (
     TimelineSession,
     InsightsData,
     ReportsData,
+    WindowTitleSummary,
 )
+from trackora.database.sqlite import create_daily_backup
 from trackora.utils.app_names import normalize_app_name
 from trackora.utils.time import duration_seconds, now_utc, parse_timestamp
 from trackora.utils.grouping import merge_consecutive_sessions
 from trackora.utils.settings import settings_manager
 
 
-def _get_app_category(name: str) -> str:
+APP_CATEGORIES: tuple[str, ...] = (
+    "Development",
+    "Browsers",
+    "Communication",
+    "Music",
+    "Utilities",
+    "System",
+    "Other",
+)
+
+
+def _get_default_app_category(name: str) -> str:
     name_lower = name.lower()
     
     # 1. Browsers
@@ -57,6 +71,13 @@ def _get_app_category(name: str) -> str:
         return "Utilities"
         
     return "Other"
+
+
+def _get_app_category(name: str) -> str:
+    override = settings_manager.get_app_category_override(name)
+    if override and override in APP_CATEGORIES:
+        return override
+    return _get_default_app_category(name)
 
 
 def _merge_float_intervals(intervals: list[tuple[float, float]]) -> int:
@@ -159,8 +180,13 @@ class DashboardRepository:
         except Exception:
             pass
 
+    def invalidate_cache(self) -> None:
+        """Clear cached query results (e.g. after category or exclusion changes)."""
+        self._query_cache.clear()
+
     def load_snapshot(self, target_date: date | None = None) -> DashboardSnapshot:
         """Build a full dashboard snapshot from persisted session rows."""
+        settings_manager.load()
         if not self._database_path.exists():
             return DashboardSnapshot.empty(
                 status_message=f"Database not found: {self._database_path}"
@@ -353,6 +379,7 @@ class DashboardRepository:
 
     def load_timeline_sessions(self, target_date: date | None = None) -> list[TimelineSession]:
         """Load sessions for the target date (defaults to today) for the timeline page, newest first."""
+        settings_manager.load()
         if not self._database_path.exists():
             return []
 
@@ -410,6 +437,7 @@ class DashboardRepository:
 
     def load_app_details(self, *, days: int = 1) -> list[AppDetailedStats]:
         """Per-app stats for the Applications page over a given day range."""
+        settings_manager.load()
         if not self._database_path.exists():
             return []
 
@@ -600,7 +628,12 @@ class DashboardRepository:
 
         last_hb = parse_timestamp(last_hb_text) if last_hb_text else started_at
         if last_hb is not None:
-            if duration_seconds(last_hb, now) > 20:
+            try:
+                poll_interval = int(settings_manager.get("tracking_interval_seconds") or 3)
+            except (TypeError, ValueError):
+                poll_interval = 3
+            stale_cutoff = max(20, poll_interval * 2 + 5)
+            if duration_seconds(last_hb, now) > stale_cutoff:
                 return None
 
         raw_app = str(active_row["app_name"] or "Unknown")
@@ -720,6 +753,7 @@ class DashboardRepository:
 
     def load_insights_data(self) -> InsightsData | None:
         """Calculate and return insights data for today and yesterday."""
+        settings_manager.load()
         if not self._database_path.exists():
             return None
 
@@ -903,6 +937,7 @@ class DashboardRepository:
 
     def load_reports_data(self, *, days: int = 7, start_date: date | None = None, end_date: date | None = None) -> ReportsData | None:
         """Compute analytics for the Reports page over a date range."""
+        settings_manager.load()
         if not self._database_path.exists():
             return None
 
@@ -1291,3 +1326,211 @@ class DashboardRepository:
             conn.close()
         self._query_cache.clear()
         return imported, skipped
+
+    def maybe_run_daily_backup(self, *, max_keep: int = 7) -> Path | None:
+        """Trigger a daily backup check immediately when enabled from Settings."""
+        if not self._database_path.exists():
+            return None
+        conn = sqlite3.connect(self._database_path, timeout=5.0)
+        try:
+            return create_daily_backup(self._database_path, conn, max_keep=max_keep)
+        finally:
+            conn.close()
+
+    def load_app_deep_dive(self, app_name: str, *, days: int = 7) -> AppDeepDiveData | None:
+        """Load window-title breakdown, 7-day trend, and peak hours for a single app."""
+        settings_manager.load()
+        target_name = (app_name or "").strip()
+        if not target_name or not self._database_path.exists():
+            return None
+
+        now = now_utc()
+        now_epoch = now.timestamp()
+        local_now = now.astimezone()
+        today_local = local_now.date()
+        tz = local_now.tzinfo
+
+        stat_days = max(1, int(days))
+        stat_start_local = today_local - timedelta(days=stat_days - 1)
+        trend_start_local = today_local - timedelta(days=6)
+        fetch_start_local = min(stat_start_local, trend_start_local)
+
+        fetch_start_utc, _ = self._local_day_bounds(fetch_start_local, local_now)
+        _, fetch_end_utc = self._local_day_bounds(today_local, local_now)
+        stat_start_utc, _ = self._local_day_bounds(stat_start_local, local_now)
+
+        stat_start_epoch = stat_start_utc.timestamp()
+        stat_end_epoch = fetch_end_utc.timestamp()
+
+        try:
+            with sqlite3.connect(self._database_path, timeout=2.0) as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(
+                    """
+                    SELECT app_name, window_title, start_time, end_time, duration_seconds
+                    FROM app_sessions
+                    WHERE start_time < ?
+                      AND COALESCE(end_time, ?) > ?
+                    ORDER BY start_time ASC
+                    """,
+                    (
+                        self._to_sql_timestamp(fetch_end_utc),
+                        self._to_sql_timestamp(now),
+                        self._to_sql_timestamp(fetch_start_utc),
+                    ),
+                ).fetchall()
+        except sqlite3.Error:
+            return None
+
+        # Parse matching sessions without filtering exclusions so modal stays consistent while editing
+        matched_sessions: list[tuple[str, float, float]] = []
+        target_cf = target_name.casefold()
+        for row in rows:
+            st_str = row["start_time"]
+            if not st_str:
+                continue
+            if st_str.endswith("Z"):
+                st_str = st_str[:-1] + "+00:00"
+            try:
+                s_epoch = datetime.fromisoformat(st_str).timestamp()
+            except (ValueError, TypeError):
+                continue
+
+            et_str = row["end_time"]
+            if et_str:
+                if et_str.endswith("Z"):
+                    et_str = et_str[:-1] + "+00:00"
+                try:
+                    e_epoch = datetime.fromisoformat(et_str).timestamp()
+                except (ValueError, TypeError):
+                    e_epoch = now_epoch
+            else:
+                e_epoch = now_epoch
+
+            if e_epoch <= s_epoch:
+                continue
+
+            app_raw = str(row["app_name"] or "")
+            win_title = str(row["window_title"] or "")
+            norm_app = normalize_app_name(app_raw, win_title)
+            if norm_app.casefold() != target_cf:
+                continue
+            matched_sessions.append((win_title, s_epoch, e_epoch))
+
+        # 1. Compute 7-day trend
+        daily_trend: list[DailyUsageSummary] = []
+        for offset in range(7):
+            d = trend_start_local + timedelta(days=offset)
+            ds_dt = datetime.combine(d, time.min, tzinfo=tz)
+            de_dt = ds_dt + timedelta(days=1)
+            ds_ep, de_ep = ds_dt.timestamp(), de_dt.timestamp()
+            day_ivs = [
+                (max(s, ds_ep), min(e, de_ep))
+                for _t, s, e in matched_sessions
+                if e > ds_ep and s < de_ep
+            ]
+            lbl = "Today" if d == today_local else d.strftime("%a\n%d")
+            daily_trend.append(
+                DailyUsageSummary(
+                    day=d,
+                    label=lbl,
+                    duration_seconds=_merge_float_intervals(day_ivs),
+                )
+            )
+
+        # 2. Compute stats, titles, and hourly distribution over `stat_days`
+        stat_intervals: list[tuple[float, float]] = []
+        title_intervals: dict[str, list[tuple[float, float]]] = {}
+        title_counts: dict[str, int] = {}
+        session_count = 0
+        longest_session_seconds = 0
+        last_active_epoch: float | None = None
+
+        # Track per-(day, hour) intervals so total per-hour duration is exact
+        hour_day_intervals: dict[tuple[int, int], list[tuple[float, float]]] = {}
+
+        for win_title, s_epoch, e_epoch in matched_sessions:
+            if e_epoch <= stat_start_epoch or s_epoch >= stat_end_epoch:
+                continue
+            cs = max(s_epoch, stat_start_epoch)
+            ce = min(e_epoch, stat_end_epoch)
+            if ce <= cs:
+                continue
+
+            session_count += 1
+            dur = int(ce - cs)
+            if dur > longest_session_seconds:
+                longest_session_seconds = dur
+            if last_active_epoch is None or ce > last_active_epoch:
+                last_active_epoch = ce
+
+            stat_intervals.append((cs, ce))
+            clean_title = win_title.strip() or "(No window title)"
+            title_intervals.setdefault(clean_title, []).append((cs, ce))
+            title_counts[clean_title] = title_counts.get(clean_title, 0) + 1
+
+            # Bucket overlap into local (day_ordinal, hour)
+            cur_dt = datetime.fromtimestamp(cs, timezone.utc).astimezone(tz)
+            end_dt = datetime.fromtimestamp(ce, timezone.utc).astimezone(tz)
+            cur_hour_start = cur_dt.replace(minute=0, second=0, microsecond=0)
+            while cur_hour_start < end_dt:
+                next_hour = cur_hour_start + timedelta(hours=1)
+                hs_ep = cur_hour_start.timestamp()
+                he_ep = next_hour.timestamp()
+                os_ep = max(cs, hs_ep)
+                oe_ep = min(ce, he_ep)
+                if oe_ep > os_ep:
+                    key = (cur_hour_start.date().toordinal(), cur_hour_start.hour)
+                    hour_day_intervals.setdefault(key, []).append((os_ep, oe_ep))
+                cur_hour_start = next_hour
+
+        total_duration_seconds = _merge_float_intervals(stat_intervals)
+        avg_session_seconds = total_duration_seconds // max(session_count, 1)
+        last_active = (
+            datetime.fromtimestamp(last_active_epoch, timezone.utc).astimezone(tz)
+            if last_active_epoch is not None
+            else None
+        )
+
+        hourly_activity = [0] * 24
+        for (_day_ord, hour), ivs in hour_day_intervals.items():
+            hourly_activity[hour] += _merge_float_intervals(ivs)
+
+        peak_hour: int | None = None
+        peak_hour_seconds = 0
+        for hr, sec in enumerate(hourly_activity):
+            if sec > peak_hour_seconds:
+                peak_hour_seconds = sec
+                peak_hour = hr
+
+        top_titles: list[WindowTitleSummary] = []
+        for title_text, ivs in title_intervals.items():
+            t_dur = _merge_float_intervals(ivs)
+            if t_dur <= 0:
+                continue
+            top_titles.append(
+                WindowTitleSummary(
+                    title=title_text,
+                    duration_seconds=t_dur,
+                    session_count=title_counts.get(title_text, 0),
+                )
+            )
+        top_titles.sort(key=lambda item: (-item.duration_seconds, item.title.lower()))
+
+        return AppDeepDiveData(
+            app_name=target_name,
+            category=_get_app_category(target_name),
+            category_override=settings_manager.get_app_category_override(target_name),
+            is_excluded=settings_manager.is_application_excluded(target_name),
+            days_range=stat_days,
+            total_duration_seconds=total_duration_seconds,
+            session_count=session_count,
+            avg_session_seconds=avg_session_seconds,
+            longest_session_seconds=longest_session_seconds,
+            last_active=last_active,
+            peak_hour=peak_hour,
+            peak_hour_seconds=peak_hour_seconds,
+            hourly_activity=hourly_activity,
+            daily_trend=daily_trend,
+            top_titles=top_titles,
+        )
