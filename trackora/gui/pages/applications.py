@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QRectF, QSize
+from PySide6.QtCore import Qt, QRectF, QSize, Signal
 from PySide6.QtGui import (
     QBrush, QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap,
 )
@@ -17,9 +17,10 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from ...database.dashboard import DashboardRepository
+from ...database.dashboard import DashboardRepository, _get_app_category
 from ...models.dashboard import AppDetailedStats
 from ...utils.formatting import format_duration_compact
+from trackora.gui.app_deep_dive import AppDeepDiveDialog
 from trackora.gui.ui_common import recycle_widgets_in_place
 
 # ─── Shared color tokens (identical to dashboard.py) ────────────────────────
@@ -104,16 +105,19 @@ class _RangePill(QWidget):
 # ─── Application card ──────────────────────────────────────────────────────
 
 class _AppCard(QFrame):
-    """Expandable application usage card with icon, stats, and progress bar."""
+    """Clickable application usage card with icon, stats, progress bar, and Deep-Dive trigger."""
+
+    clicked = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("appCard")
         self.setFrameShape(QFrame.Shape.NoFrame)
         self._hovered = False
-        self._expanded = False
         self._bar_ratio = 0.0
+        self._current_app_name = ""
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to open App Deep-Dive (window titles, 7-day trend, peak hours & controls)")
         self.setStyleSheet(self._card_css(_CARD))
         _add_shadow(self, blur=16, opacity=30, dy=2)
 
@@ -154,14 +158,25 @@ class _AppCard(QFrame):
         name_col.addWidget(self._meta)
         row_layout.addLayout(name_col, 1)
 
-        # Duration (right side)
+        # Duration + chevron cue (right side)
+        right_col = QHBoxLayout()
+        right_col.setSpacing(10)
+
         self._duration = QLabel("")
         self._duration.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self._duration.setStyleSheet(
             f"color: {_TEXT_PRIMARY}; font-size: 15px; font-weight: 700; "
             f"background: transparent; border: none;"
         )
-        row_layout.addWidget(self._duration)
+        right_col.addWidget(self._duration)
+
+        self._chevron = QLabel("›")
+        self._chevron.setStyleSheet(
+            f"color: {_TEXT_MUTED}; font-size: 18px; font-weight: 600; "
+            f"background: transparent; border: none;"
+        )
+        right_col.addWidget(self._chevron)
+        row_layout.addLayout(right_col)
 
         main_layout.addWidget(self._main_row)
 
@@ -170,42 +185,6 @@ class _AppCard(QFrame):
         self._bar_widget.setFixedHeight(3)
         main_layout.addSpacing(10)
         main_layout.addWidget(self._bar_widget)
-
-        # ── Expandable detail area ──────────────────────────────────────
-        self._detail_widget = QWidget()
-        self._detail_widget.setVisible(False)
-        detail_layout = QHBoxLayout(self._detail_widget)
-        detail_layout.setContentsMargins(50, 12, 0, 4)
-        detail_layout.setSpacing(32)
-
-        self._stat_sessions = self._make_stat("Sessions")
-        self._stat_avg = self._make_stat("Avg Session")
-        self._stat_last = self._make_stat("Last Active")
-
-        detail_layout.addLayout(self._stat_sessions[0])
-        detail_layout.addLayout(self._stat_avg[0])
-        detail_layout.addLayout(self._stat_last[0])
-        detail_layout.addStretch(1)
-
-        main_layout.addWidget(self._detail_widget)
-
-    def _make_stat(self, caption: str) -> tuple:
-        """Create a stat column: returns (layout, value_label)."""
-        col = QVBoxLayout()
-        col.setSpacing(2)
-        val = QLabel("—")
-        val.setStyleSheet(
-            f"color: {_TEXT_PRIMARY}; font-size: 13px; font-weight: 600; "
-            f"background: transparent; border: none;"
-        )
-        col.addWidget(val)
-        cap = QLabel(caption)
-        cap.setStyleSheet(
-            f"color: {_TEXT_MUTED}; font-size: 10px; "
-            f"background: transparent; border: none;"
-        )
-        col.addWidget(cap)
-        return (col, val)
 
     def _card_css(self, bg: str) -> str:
         return (
@@ -217,14 +196,12 @@ class _AppCard(QFrame):
         self._bar_ratio = max(0.0, min(ratio, 1.0))
         self._name.setText(stat.app_name)
         self._duration.setText(format_duration_compact(stat.duration_seconds))
+        cat = _get_app_category(stat.app_name)
         self._meta.setText(
-            f"{stat.session_count} session{'s' if stat.session_count != 1 else ''}  ·  "
+            f"{cat}  ·  {stat.session_count} session{'s' if stat.session_count != 1 else ''}  ·  "
+            f"Avg {format_duration_compact(stat.avg_session_seconds)}  ·  "
             f"Last active {_format_last_active(stat.last_active)}"
         )
-        # Stats
-        self._stat_sessions[1].setText(str(stat.session_count))
-        self._stat_avg[1].setText(format_duration_compact(stat.avg_session_seconds))
-        self._stat_last[1].setText(_format_last_active(stat.last_active))
         # Icon
         self._current_app_name = stat.app_name
         def _on_icon_ready(pm: QPixmap | None) -> None:
@@ -247,14 +224,22 @@ class _AppCard(QFrame):
     def enterEvent(self, event):
         self._hovered = True
         self.setStyleSheet(self._card_css(_CARD_LIGHTER))
+        self._chevron.setStyleSheet(
+            f"color: {_ACCENT}; font-size: 18px; font-weight: 600; "
+            f"background: transparent; border: none;"
+        )
 
     def leaveEvent(self, event):
         self._hovered = False
         self.setStyleSheet(self._card_css(_CARD))
+        self._chevron.setStyleSheet(
+            f"color: {_TEXT_MUTED}; font-size: 18px; font-weight: 600; "
+            f"background: transparent; border: none;"
+        )
 
     def mousePressEvent(self, event):
-        self._expanded = not self._expanded
-        self._detail_widget.setVisible(self._expanded)
+        if event.button() == Qt.MouseButton.LeftButton and self._current_app_name:
+            self.clicked.emit(self._current_app_name)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -318,6 +303,8 @@ class _EmptyState(QWidget):
 
 class ApplicationsPage(QWidget):
     """Per-application usage explorer — premium polished design."""
+
+    app_settings_changed = Signal()
 
     _RANGE_OPTIONS = [
         ("Today", 1),
@@ -433,6 +420,11 @@ class ApplicationsPage(QWidget):
 
         max_secs = stats[0].duration_seconds if stats else 1
 
+        def _create_card() -> _AppCard:
+            card = _AppCard()
+            card.clicked.connect(self._open_app_deep_dive)
+            return card
+
         def _update_card(card: _AppCard, stat: AppDetailedStats, _idx: int) -> None:
             ratio = stat.duration_seconds / max(max_secs, 1)
             card.set_data(stat, ratio)
@@ -441,9 +433,25 @@ class ApplicationsPage(QWidget):
             layout=self._cards_layout,
             existing_widgets=self._app_cards,
             new_data=stats,
-            create_fn=_AppCard,
+            create_fn=_create_card,
             update_fn=_update_card,
         )
+
+    def _open_app_deep_dive(self, app_name: str):
+        if not self._repository or not app_name:
+            return
+        dialog = AppDeepDiveDialog(
+            self._repository,
+            app_name,
+            initial_days=self._current_days,
+            parent=self,
+        )
+        dialog.app_settings_changed.connect(self._on_deep_dive_changed)
+        dialog.exec()
+
+    def _on_deep_dive_changed(self):
+        self.refresh_data()
+        self.app_settings_changed.emit()
 
     def _on_range_change(self, days: int):
         self._current_days = days
