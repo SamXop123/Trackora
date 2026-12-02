@@ -998,6 +998,10 @@ class CalendarPage(QWidget):
     def set_repository(self, repo: DashboardRepository) -> None:
         self._repository = repo
 
+    def clear_cache(self) -> None:
+        self._day_cache.clear()
+        self._month_cache.clear()
+
     def _build_layout(self) -> None:
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
