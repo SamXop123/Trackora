@@ -1089,10 +1089,16 @@ class SettingsPage(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.selected_app:
             settings_manager.add_excluded_application(dialog.selected_app)
             self._render_excluded_apps_list()
+            if self._repository:
+                self._repository.invalidate_cache()
+            self.data_reset_requested.emit()
 
     def _on_remove_excluded_app(self, app_name: str) -> None:
         settings_manager.remove_excluded_application(app_name)
         self._render_excluded_apps_list()
+        if self._repository:
+            self._repository.invalidate_cache()
+        self.data_reset_requested.emit()
 
     def _on_interval_changed(self, val: int) -> None:
         settings_manager.set("tracking_interval_seconds", val)
@@ -1253,26 +1259,14 @@ class SettingsPage(QWidget):
         lo.setContentsMargins(0, 0, 0, 0)
         lo.setSpacing(24)
 
-        # Developer Options Card
+        # Backup Options Card
         card1 = _Card()
         clo1 = QVBoxLayout(card1)
         clo1.setContentsMargins(24, 16, 24, 16)
         clo1.setSpacing(8)
         
-        clo1.addWidget(_ControlRow("Debug Logging", 
-            _create_switch(settings_manager.get("enable_debug_logging"), lambda c: settings_manager.set("enable_debug_logging", c)),
-            "Write verbose output to standard logs."
-        ))
-        self._add_separator(clo1)
-        
-        clo1.addWidget(_ControlRow("Developer Info", 
-            _create_switch(settings_manager.get("show_dev_info"), lambda c: settings_manager.set("show_dev_info", c)),
-            "Display extra UI identifiers."
-        ))
-        self._add_separator(clo1)
-        
         clo1.addWidget(_ControlRow("Auto Backup", 
-            _create_switch(settings_manager.get("auto_backup_daily"), lambda c: settings_manager.set("auto_backup_daily", c)),
+            _create_switch(settings_manager.get("auto_backup_daily"), self._on_auto_backup_toggled),
             "Automatically backup DB every 24 hours."
         ))
         lo.addWidget(card1)
@@ -1293,6 +1287,14 @@ class SettingsPage(QWidget):
         lo.addLayout(d_lo)
         lo.addStretch(1)
         return w
+
+    def _on_auto_backup_toggled(self, enabled: bool) -> None:
+        settings_manager.set("auto_backup_daily", enabled)
+        if enabled and self._repository:
+            try:
+                self._repository.maybe_run_daily_backup(max_keep=7)
+            except Exception:
+                pass
 
     def _on_backup_database(self) -> None:
         if not self._repository: return
