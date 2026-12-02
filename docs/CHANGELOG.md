@@ -4,6 +4,32 @@ All notable changes to the Trackora project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-02
+
+This release introduces the **App Deep-Dive Modal** for inspecting per-app window titles, 7-day trends, and peak usage hours, adds **Today / Yesterday** filtering to the Timeline, wires up full **Database Backup & JSON Export/Import**, and connects all remaining Settings controls across Linux and Windows.
+
+### App Deep-Dive Modal
+- **Single-App Analytics Profile**: Click any application on the **Applications** page or **Top Applications** on the **Dashboard** to open an interactive Deep-Dive Modal (`Today`, `7 Days`, `30 Days`).
+- **Window-Title Breakdown**: Surfaces exact window titles, projects, and tabs inside each app, ranked by duration, session count, and percentage share.
+- **7-Day Trend & Peak Hours Charts**: Interactive bar charts with hover tooltips showing daily usage momentum and 24-hour peak activity.
+- **Quick Category Override & Exclusion**: Re-assign any app's category (`Development`, `Browsers`, `Communication`, `Music`, `Utilities`, `System`, `Other`, or `Auto`) or exclude/restore it from tracking in one click with instant cross-page refresh.
+
+### Timeline & Data Management
+- **Day-Filtered Timeline View**: Added a **Today / Yesterday** segmented selector to the **Timeline** header with synchronized day summaries and captions.
+- **Database Backup, Export & Import**: Wired up **Backup Database** (safe online SQLite backup), **Export JSON**, and **Import JSON** (`trackora-sessions` format with duplicate and malformed-row protection) in **Settings → Data**.
+
+### Settings & Cross-Platform Fixes (Linux & Windows)
+- **Minimize to Tray & Notifications**: Closing the window now exits cleanly when **Minimize to Tray** is disabled, and tray notifications respect the **Notifications** preference.
+- **Daily Auto-Backup**: Implemented scheduled 24-hour rolling SQLite backups (`trackora_daily_backup_YYYY-MM-DD.db`, retaining the last 7 days) using atomic file replacement safe on both Windows and Linux.
+- **Live Polling Interval**: The background tracking daemon now applies **Polling Interval** changes (`1s` / `3s` / `5s` / `10s`) live without restarting and scales idle/stale thresholds accordingly.
+- **Real-Time Exclusion & Cache Sync**: Adding or removing excluded apps immediately takes effect in the running tracker and clears Dashboard and Calendar caches.
+- **Linux Source Installation Fix**: Updated `systemd/trackora.service` to invoke `/usr/bin/python3 -m trackora` so `./install.sh` source installs start cleanly without requiring `/usr/bin/trackora-daemon`.
+- **Settings Cleanup**: Removed unused *Debug Logging* and *Developer Info* placeholder switches from **Settings → Advanced**.
+
+### Website & Release Automation
+- **Landing Page Light Theme**: Added light theme support with persistent preference, toggle controls, and `Ctrl+K` Command Palette switching (`T`).
+- **Automated CI Releases**: Added `.github/workflows/release.yml` to build the Windows installer (`TrackoraSetup.exe`), Fedora RPM, and `.tar.gz` release archive automatically on version tags.
+
 ## [2.3.0] - 2026-10-23
 
 This release introduces the **Calendar View** — a dedicated monthly view that visualizes your screen time patterns day by day across the entire month. We’ve also streamlined the sidebar navigation to keep your workspace focused on the analytics that matter most.
