@@ -149,3 +149,33 @@ class ReportsData:
     app_usage: list[AppUsageSummary]
     category_breakdown: list[tuple[str, int, int]]  # category_name, duration_seconds, percentage
 
+
+@dataclass(frozen=True)
+class WindowTitleSummary:
+    """Aggregated window-title usage inside a single application."""
+
+    title: str
+    duration_seconds: int
+    session_count: int
+
+
+@dataclass(frozen=True)
+class AppDeepDiveData:
+    """Detailed single-application analytics for the Deep-Dive Modal."""
+
+    app_name: str
+    category: str
+    category_override: str | None
+    is_excluded: bool
+    days_range: int
+    total_duration_seconds: int
+    session_count: int
+    avg_session_seconds: int
+    longest_session_seconds: int
+    last_active: datetime | None
+    peak_hour: int | None
+    peak_hour_seconds: int
+    hourly_activity: list[int]
+    daily_trend: list[DailyUsageSummary]
+    top_titles: list[WindowTitleSummary]
+
