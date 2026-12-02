@@ -10,6 +10,7 @@ from pathlib import Path
 from trackora.services import run_tracking_service
 from trackora.utils.lock import TrackoraAlreadyRunningError
 from trackora.utils.paths import default_database_path, default_state_path
+from trackora.utils.settings import settings_manager
 from trackora.window_state import get_default_provider
 
 
@@ -24,8 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--interval",
         type=float,
-        default=3.0,
-        help="Seconds between reads (default: 3).",
+        default=None,
+        help="Seconds between reads (default: configured setting or 3).",
     )
     parser.add_argument(
         "--timeout",
@@ -47,7 +48,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.interval <= 0:
+    follow_settings_interval = args.interval is None
+    if args.interval is None:
+        settings_manager.load(force=True)
+        cfg_val = settings_manager.get("tracking_interval_seconds")
+        try:
+            interval_sec = float(cfg_val) if cfg_val is not None else 3.0
+        except (TypeError, ValueError):
+            interval_sec = 3.0
+        if interval_sec <= 0:
+            interval_sec = 3.0
+    else:
+        interval_sec = float(args.interval)
+
+    if interval_sec <= 0:
         print("interval must be positive", file=sys.stderr)
         return 2
 
@@ -78,12 +92,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         run_tracking_service(
-            interval_sec=float(args.interval),
+            interval_sec=interval_sec,
             state_path=state_path,
             database_path=database_path,
             stop_flag=stop,
             timeout_sec=float(args.timeout),
             provider=provider,
+            follow_settings_interval=follow_settings_interval,
         )
     except TrackoraAlreadyRunningError as exc:
         print(f"[Trackora] {exc}", file=sys.stderr)
