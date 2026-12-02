@@ -1,5 +1,5 @@
 Name:           trackora
-Version:        2.3.0
+Version:        2.4.0
 Release:        1%{?dist}
 Summary:        Privacy-focused activity and screen time tracker for GNOME Wayland
 
