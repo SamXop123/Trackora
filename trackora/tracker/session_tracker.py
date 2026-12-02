@@ -29,6 +29,7 @@ class SessionTracker:
 
     def _is_excluded_app(self, app_name: str, window_title: str = "") -> bool:
         mgr = self._settings_mgr or settings_manager
+        mgr.load()
         return mgr.is_application_excluded(app_name, window_title)
 
     def _is_tracking_paused(self) -> bool:
