@@ -442,6 +442,7 @@ class MainWindow(QMainWindow):
         self._dashboard_page.reset_date_requested.connect(self._on_dashboard_reset_date)
         self._dashboard_page.custom_date_selected.connect(self._on_dashboard_custom_date_selected)
         self._dashboard_page.view_all_requested.connect(lambda: self._on_nav_click(3))
+        self._dashboard_page.app_settings_changed.connect(self._on_data_reset)
         self._stack.addWidget(self._dashboard_page)      # 0
 
         self._timeline_page = TimelinePage()
@@ -454,6 +455,7 @@ class MainWindow(QMainWindow):
 
         self._apps_page = ApplicationsPage()
         self._apps_page.set_repository(self._repository)
+        self._apps_page.app_settings_changed.connect(self._on_data_reset)
         self._stack.addWidget(self._apps_page)           # 3
 
         self._insights_page = InsightsPage()
@@ -477,7 +479,9 @@ class MainWindow(QMainWindow):
         self._stack.setCurrentIndex(0)
 
     def _on_data_reset(self) -> None:
-        """Handle full data wipe or day reset from settings: clear and reload all page views."""
+        """Handle data reset or settings changes: clear caches and reload all page views."""
+        self._repository.invalidate_cache()
+        self._calendar_page.clear_cache()
         snapshot = self._repository.load_snapshot(self._selected_date)
         self._dashboard_page.refresh(snapshot)
         self._timeline_page.refresh_data()
@@ -738,17 +742,36 @@ class MainWindow(QMainWindow):
             else:
                 self._restore_window()
 
+    def _notify_user(self, title: str, message: str, timeout_ms: int = 2000) -> None:
+        """Show a desktop tray notification if enabled in user preferences."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        settings_manager.load()
+        if not bool(settings_manager.get("desktop_notifications")):
+            return
+        if not hasattr(self, "_tray_icon") or not QSystemTrayIcon.supportsMessages():
+            return
+        self._tray_icon.showMessage(
+            title,
+            message,
+            QSystemTrayIcon.MessageIcon.Information,
+            timeout_ms,
+        )
+
     def closeEvent(self, event):
-        if self._force_quit:
-            self._tray_icon.hide()
+        settings_manager.load()
+        minimize_to_tray = bool(settings_manager.get("minimize_to_tray"))
+        if self._force_quit or not minimize_to_tray:
+            if hasattr(self, "_tray_icon"):
+                self._tray_icon.hide()
             event.accept()
+            from PySide6.QtWidgets import QApplication
+            QApplication.quit()
         else:
             event.ignore()
             self.hide()
-            from PySide6.QtWidgets import QSystemTrayIcon
-            self._tray_icon.showMessage(
+            self._notify_user(
                 "Trackora is still running",
                 "Minimized to the system tray. Trackora is continuing to track your window time in the background.",
-                QSystemTrayIcon.MessageIcon.Information,
-                2000
+                timeout_ms=2000,
             )
