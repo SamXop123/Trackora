@@ -83,6 +83,12 @@ fi
 %{_datadir}/pixmaps/trackora.png
 
 %changelog
+* Wed Dec 02 2026 SamXop123 <dot_notsam> - 2.4.0-1
+- App Deep-Dive Modal with window-title breakdown, 7-day trend, peak hours, category overrides, and quick exclude.
+- Day-filtered Timeline view (Today / Yesterday) and Settings database backup, JSON export, and JSON import.
+- Wired Minimize to Tray, Notifications, Daily Auto-Backup (7-day rotation), and live Polling Interval settings across Linux and Windows.
+- Fixed systemd unit entrypoint for source installations and removed unused placeholder settings.
+
 * Sat Oct 10 2026 SamXop123 <dot_notsam> - 2.3.0-1
 - Brand new Calendar view: monthly screen-time overview with usage intensity tiers.
 - Interactive day details panel with daily app rankings and category breakdowns.
