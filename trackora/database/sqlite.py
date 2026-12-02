@@ -2,11 +2,64 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 
 from trackora.utils.time import duration_seconds, parse_timestamp, to_storage_timestamp
+
+
+def create_daily_backup(
+    database_path: Path,
+    src_conn: sqlite3.Connection,
+    *,
+    max_keep: int = 7,
+) -> Path | None:
+    """Create a dated daily SQLite backup if >= 24h has passed since the last one.
+
+    Uses SQLite's online backup API and atomic file replacement, so it is safe
+    on both Linux and Windows while the daemon is running.
+    """
+    try:
+        backup_dir = database_path.parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+
+        existing = sorted(backup_dir.glob("trackora_daily_backup_*.db"))
+        now_ts = time.time()
+        if existing:
+            newest_mtime = max(p.stat().st_mtime for p in existing)
+            if (now_ts - newest_mtime) < 86400.0:
+                return None
+
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        target = backup_dir / f"trackora_daily_backup_{today_str}.db"
+        if target.exists() and target.stat().st_size > 0:
+            return None
+
+        tmp_file = backup_dir / f".trackora_daily_backup_{os.getpid()}.db.tmp"
+        bck = sqlite3.connect(tmp_file)
+        try:
+            src_conn.backup(bck)
+        finally:
+            bck.close()
+        os.replace(tmp_file, target)
+
+        if max_keep > 0:
+            all_daily = sorted(
+                backup_dir.glob("trackora_daily_backup_*.db"),
+                key=lambda p: p.stat().st_mtime,
+            )
+            for old in all_daily[:-max_keep]:
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        return target
+    except Exception:
+        return None
 
 
 class SQLiteSessionStore:
@@ -76,10 +129,19 @@ class SQLiteSessionStore:
             backup_dir = self._database_path.parent / "backups"
             backup_dir.mkdir(parents=True, exist_ok=True)
             backup_file = backup_dir / "trackora_auto_backup.db"
-            with sqlite3.connect(backup_file) as bck:
+            tmp_file = backup_dir / f".trackora_auto_backup_{os.getpid()}.db.tmp"
+            bck = sqlite3.connect(tmp_file)
+            try:
                 self._conn.backup(bck)
+            finally:
+                bck.close()
+            os.replace(tmp_file, backup_file)
         except Exception:
             pass
+
+    def maybe_run_daily_backup(self, *, max_keep: int = 7) -> Path | None:
+        """Create a dated daily backup if enabled and >= 24h since the last one."""
+        return create_daily_backup(self._database_path, self._conn, max_keep=max_keep)
 
     def start_session(self, *, app_name: str, window_title: str, start_time: str) -> int:
         """Insert a new active session and return its row id."""
