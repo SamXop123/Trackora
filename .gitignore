@@ -13,3 +13,5 @@ dist-installer/
 build/
 rpmbuild/
 *.egg-info/
+landing/public/Trackora-v2.2.1-Windows-x64.zip
+landing/public/trackora-2.2.1.tar.gz
