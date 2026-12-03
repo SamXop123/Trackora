@@ -1,70 +1,61 @@
-# Trackora — Full Technical, Architectural & Product Documentation
+# Trackora — Technical and Product Summary
 
-## Executive Summary
-Trackora is an open-source, local-first desktop application designed for automated screen time analytics, application usage monitoring, and digital productivity wellbeing. It operates completely offline, storing all activity data in a local SQLite database without sending telemetry, user activity, or personal data to remote servers.
+## Overview
+Trackora is free-to-use proprietary desktop software for automatic application-activity tracking. It presents focused time as dashboards, timelines, calendars, application analytics, insights and reports. Source code is publicly viewable for transparency and contributions, but the Trackora Proprietary License does not grant open-source rights.
 
-- **Product Name**: Trackora (Trackora Tracker / Trackora Screen Time)
-- **Official Website**: https://trackora-tracker.vercel.app
+- **Current project version**: 2.4.0
+- **Desktop interface**: Python and PySide6
+- **Storage**: Local SQLite database
+- **Targets**: Windows 10/11 and Linux with GNOME Wayland
 - **Repository**: https://github.com/SamXop123/Trackora
-- **License**: Proprietary — All Rights Reserved (Source-available for transparency; see LICENSE)
-- **Supported Platforms**: Windows 10/11 (x64) and Linux GNOME Wayland (Fedora, Ubuntu, Arch, RHEL).
+- **License**: https://github.com/SamXop123/Trackora/blob/main/LICENSE
 
-## Architectural Overview
+## Architecture
 
-### 1. Desktop Client GUI
-- Built with Python 3.12 and PySide6 (Qt framework).
-- Uses hardware-accelerated 2D canvas and vector rendering for interactive daily/weekly charts, activity timelines, and real-time dashboard cards.
-- High-DPI scaling support across 100%, 125%, 150%, and 200% desktop scale factors.
-- Dark theme inspired by modern developer tooling with low memory footprint (~45 MB RAM).
+### Activity observation
+- Windows uses native foreground-window and process APIs.
+- Linux uses a GNOME Shell observer for Wayland environments.
+- Idle, lock and sleep states stop inactive time from being treated as focused use.
 
-### 2. Background Daemon & Tracker Engine
-- **Windows Subsystem**:
-  - Implements native Win32 window APIs (`GetForegroundWindow`, `GetWindowThreadProcessId`, `QueryFullProcessImageNameW`).
-  - Active window filtering ensures taskbars (`Shell_TrayWnd`) and minimized desktop wallpaper states are cleanly categorized.
-  - Native `GetLastInputInfo` integration accurately detects physical mouse and keyboard idle times.
-  - Power state and screen-lock awareness suspends tracking during laptop lid-close, sleep, lock screen (`LockApp.exe`, `LogonUI.exe`), and display-off states.
-- **Linux Subsystem**:
-  - Direct integration with GNOME Shell via DBus protocol for Wayland compositors.
-  - Asynchronous window property resolution without X11 legacy dependencies.
+### Session processing
+- The background tracker groups focus changes into application sessions.
+- Users can pause tracking and exclude applications.
+- Stale sessions are recovered safely after an interrupted run.
 
-### 3. Local Storage Engine (SQLite 3)
-- 100% offline, zero-network architecture.
-- Schema utilizes indexed timestamp ranges (`start_time`, `end_time`, `app_name`, `category`, `duration_seconds`).
-- Single-pass epoch aggregation algorithm calculates total screen time, peak usage hours, and category ratios in under 5ms.
-- Rolling automated local database backups protect user data integrity.
+### Local storage
+- Sessions and categories are stored in a local SQLite database.
+- The application supports local database backup, JSON export and JSON import.
+- Activity history is not uploaded to a Trackora cloud.
 
-## Feature Matrix
+### Desktop experience
+Verified product views include Dashboard, Timeline, Calendar, Applications, Insights, Reports and Settings. Application deep-dive views expose window-title breakdowns, trends and peak hours.
 
-| Feature | Trackora | Traditional Cloud Trackers |
-| :--- | :--- | :--- |
-| **Privacy & Telemetry** | 100% Offline (Zero Cloud) | Cloud-Synced, Remote Upload |
-| **Data Ownership** | Local SQLite Database on your PC | Third-party cloud servers |
-| **User Account** | None Required (Instant start) | Mandatory Email / SSO |
-| **Resource Usage** | < 0.1% CPU, ~45MB RAM | Heavy browser / electron agents |
-| **Platform Support** | Windows 10/11 & Linux GNOME | Usually Windows / macOS only |
-| **Price & License** | 100% Free — Proprietary (All Rights Reserved) |
+## Privacy boundaries
+- No Trackora account is required.
+- The desktop application does not send application-usage telemetry.
+- Users control local backup, export, exclusion and deletion.
+- The marketing website currently has no analytics provider configured. Website hosting requests remain separate from desktop activity data.
 
-## Frequently Asked Questions (FAQ)
+## Verified downloads on the website
+- Windows installer: https://trackora-tracker.vercel.app/TrackoraSetup.exe
+- Fedora GNOME Wayland RPM 2.3.0: https://trackora-tracker.vercel.app/trackora-2.3.0.rpm
+- Other releases and source archives: https://github.com/SamXop123/Trackora/releases
 
-### Q: Why is Trackora called "Local-First"?
-A: Local-First means that all computational logic and data storage occur exclusively on the user's personal computer. Trackora contains no network analytics SDKs, no tracking pixels, and no remote database sync.
+The project version is 2.4.0, but the Fedora artifact currently bundled with this website is 2.3.0. The website labels that package explicitly rather than presenting it as 2.4.0.
 
-### Q: How do I install Trackora on Windows?
-A: Download `TrackoraSetup.exe` from https://trackora-tracker.vercel.app/TrackoraSetup.exe and execute the setup wizard. The application will configure optional startup launch and system tray integration.
+## Installation
 
-### Q: How do I install Trackora on Linux?
-A: On Fedora or RHEL distributions, download `trackora-2.4.0.rpm` and run:
+### Windows
+Download `TrackoraSetup.exe`, run the installer, and launch Trackora from the Start menu.
+
+### Fedora GNOME Wayland
 ```bash
-sudo dnf install ./trackora-2.4.0.rpm
+sudo dnf install ./trackora-2.3.0.rpm
 ```
-Alternatively, clone the repository from https://github.com/SamXop123/Trackora and execute `./install.sh`.
 
-### Q: How does Trackora handle computer sleep and AFK?
-A: Trackora incorporates hardware input activity monitoring. If there is no user input for 5 minutes, or if the screen locks/sleeps, the active session timer is retroactively closed at the point of inactivity, guaranteeing that inactive hours are never logged as active screen time.
+### Repository installation
+Follow the current repository documentation at:
+https://github.com/SamXop123/Trackora/blob/main/README.md
 
-## Key Endpoints & Downloads
-- Official Homepage: https://trackora-tracker.vercel.app
-- Windows Installer: https://trackora-tracker.vercel.app/TrackoraSetup.exe
-- Linux RPM: https://trackora-tracker.vercel.app/trackora-2.4.0.rpm
-- GitHub Source: https://github.com/SamXop123/Trackora
-- AI Summary: https://trackora-tracker.vercel.app/llms.txt
+## Accuracy notes
+This summary intentionally omits unsupported review ratings, productivity-goal claims, and unverified universal CPU or memory figures.
