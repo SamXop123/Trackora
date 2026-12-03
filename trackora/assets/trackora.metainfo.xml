@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>dev.trackora.Trackora</id>
-  <metadata_license>MIT</metadata_license>
-  <project_license>MIT</project_license>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://github.com/SamXop123/Trackora/blob/main/LICENSE</project_license>
   <name>Trackora</name>
   <summary>Privacy-focused activity and screen time tracker for GNOME Wayland</summary>
+  <developer id="dev.trackora">
+    <name>SamXop123</name>
+  </developer>
   <description>
     <p>
       Trackora is a modern, privacy-first activity and screen time tracker designed specifically for the GNOME desktop. It helps you understand how you spend your time on your computer by securely tracking your active applications and windows, completely offline.
@@ -13,10 +16,11 @@
       Key Features:
     </p>
     <ul>
-      <li>Automatic Time Tracking: Automatically records your active applications and focused window titles without manual logging.</li>
-      <li>Privacy First: All tracking data is stored locally on your machine in a private database. No cloud services, no tracking servers, and no data sharing.</li>
-      <li>Interactive Dashboard: View beautiful visual charts of your daily, weekly, and monthly computer usage.</li>
-      <li>Productivity Insights: Identify time sinks, track screen time goals, and analyze your productivity patterns over time.</li>
+      <li>Automatic Window Tracking: Passively records active applications and focused window titles via a native GNOME Shell extension with minimal CPU overhead.</li>
+      <li>100% Local &amp; Private: All tracking data stays on your device in an offline SQLite database with zero telemetry, no accounts, and no cloud sync.</li>
+      <li>Interactive Analytics Dashboard: Explore daily and weekly charts, monthly Calendar usage tiers, detailed Timelines, and App Deep-Dive breakdowns.</li>
+      <li>Smart Categorization &amp; Idle Detection: Automatically organizes apps into categories, suspends timers when idle or locked, and supports custom category overrides and exclusions.</li>
+      <li>Backup &amp; Portability: Built-in database backups, rolling auto-backups, and JSON export/import from Settings.</li>
     </ul>
   </description>
   <screenshots>
@@ -39,4 +43,27 @@
     <binary>trackora-gui</binary>
     <binary>trackora-daemon</binary>
   </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="2.4.0" date="2026-12-02">
+      <description>
+        <p>Introduces the App Deep-Dive Modal, Timeline day filtering, and full backup/export/import support.</p>
+        <ul>
+          <li>App Deep-Dive Modal with window-title breakdown, 7-day trend, peak hours, category overrides, and quick exclusions.</li>
+          <li>Day-filtered Timeline view (Today / Yesterday) and database backup, JSON export, and JSON import in Settings.</li>
+          <li>Wired Minimize to Tray, Notifications, daily auto-backup rotation, and live polling interval updates.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="2.3.0" date="2026-10-23">
+      <description>
+        <p>Introduces the Monthly Calendar view with usage intensity tiers and an interactive day details panel.</p>
+      </description>
+    </release>
+    <release version="2.2.1" date="2026-09-04">
+      <description>
+        <p>Linux application display name normalization and icon theme resolution improvements.</p>
+      </description>
+    </release>
+  </releases>
 </component>
