@@ -3,7 +3,7 @@ Version:        2.4.0
 Release:        1%{?dist}
 Summary:        Privacy-focused activity and screen time tracker for GNOME Wayland
 
-License:        MIT
+License:        LicenseRef-proprietary
 URL:            https://github.com/SamXop123/Trackora
 Source0:        %{name}-%{version}.tar.gz
 
@@ -22,8 +22,18 @@ Requires(preun): systemd
 Requires(postun): systemd
 
 %description
-Trackora is a privacy-focused activity and screen time tracker designed for GNOME Shell on Fedora Wayland.
-It features an active window detector extension, a SQLite-backed backend service, and a premium PySide6 dashboard interface.
+Trackora is a local-first, privacy-focused activity and screen time tracker
+designed for GNOME Shell on Fedora Wayland.
+
+It runs silently in the background via a lightweight GNOME Shell extension
+and systemd user service, recording active applications and focused window
+titles in a local SQLite database with zero cloud uploads or telemetry.
+
+Key features:
+- Automatic active window & application usage tracking with idle detection
+- Interactive Dashboard, App Deep-Dive Modal, Timeline, and Monthly Calendar
+- Insights, Reports, smart app categorization, and custom exclusions
+- Built-in database backups, rolling auto-backups, and JSON export/import
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -51,8 +61,11 @@ install -m 0644 -D trackora/assets/trackora.metainfo.xml %{buildroot}%{_metainfo
 mkdir -p %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@trackora.dev
 cp -rp shell-extension/trackora@trackora.dev/* %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@trackora.dev/
 
-# Install the app icon
+# Install the app icons (hicolor theme + pixmaps fallback)
 install -m 0644 -D trackora/assets/trackora_logo.png %{buildroot}%{_datadir}/pixmaps/trackora.png
+for size in 64x64 128x128 256x256 512x512; do
+    install -m 0644 -D "trackora/assets/icons/${size}/trackora.png" "%{buildroot}%{_datadir}/icons/hicolor/${size}/apps/trackora.png"
+done
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/trackora.desktop
@@ -60,6 +73,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/trackora.metai
 
 %post
 /bin/touch --no-create %{_datadir}/icons/hicolor &>/dev/null || :
+/usr/bin/gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor &>/dev/null || :
 %systemd_user_post trackora.service
 
 %preun
@@ -67,7 +81,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/trackora.metai
 
 %postun
 if [ $1 -eq 0 ] ; then
-    /usr/bin/gtk-update-icon-cache %{_datadir}/icons/hicolor &>/dev/null || :
+    /usr/bin/gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor &>/dev/null || :
 fi
 %systemd_user_postun_with_restart trackora.service
 
@@ -81,6 +95,7 @@ fi
 %{_metainfodir}/trackora.metainfo.xml
 %{_datadir}/gnome-shell/extensions/trackora@trackora.dev/
 %{_datadir}/pixmaps/trackora.png
+%{_datadir}/icons/hicolor/*/apps/trackora.png
 
 %changelog
 * Wed Dec 02 2026 SamXop123 <dot_notsam> - 2.4.0-1
