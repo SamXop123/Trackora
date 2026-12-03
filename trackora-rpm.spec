@@ -1,3 +1,7 @@
+# Disable version-locked Python bytecode compilation so this noarch RPM works
+# across all Fedora releases regardless of Python 3.x minor version.
+%global __brp_python_bytecompile %{nil}
+
 Name:           trackora
 Version:        2.4.0
 Release:        1%{?dist}
@@ -8,14 +12,15 @@ URL:            https://github.com/SamXop123/Trackora
 Source0:        %{name}-%{version}.tar.gz
 
 BuildArch:      noarch
+AutoReq:        no
 
-BuildRequires:  python3-devel
-BuildRequires:  pyproject-rpm-macros
-BuildRequires:  python3-setuptools
-BuildRequires:  python3-wheel
+BuildRequires:  python3
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 
+Requires:       python3 >= 3.8
+Requires:       python3-pyside6 >= 6
+Requires:       python3-pyqtgraph >= 0.12
 Requires:       gnome-shell >= 45
 Requires(post): systemd
 Requires(preun): systemd
@@ -38,18 +43,51 @@ Key features:
 %prep
 %autosetup -n %{name}-%{version}
 
-%generate_buildrequires
-%pyproject_buildrequires
-
 %build
-%pyproject_wheel
+# Pure Python package; installed directly into %%{_datadir}/trackora
 
 %install
-%pyproject_install
-%pyproject_save_files trackora
+# Install Python package into a Python-version-independent system directory
+mkdir -p %{buildroot}%{_datadir}/trackora/trackora
+cp -rp trackora/* %{buildroot}%{_datadir}/trackora/trackora/
+find %{buildroot}%{_datadir}/trackora -type d -name "__pycache__" -exec rm -rf {} +
+find %{buildroot}%{_datadir}/trackora -type f -name "*.py[co]" -delete
 
-# Install systemd user service
+# Install CLI / GUI entrypoints
+mkdir -p %{buildroot}%{_bindir}
+cat << 'EOF' > %{buildroot}%{_bindir}/trackora-gui
+#!/usr/bin/python3 -sP
+import sys
+
+APP_DIR = "%{_datadir}/trackora"
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
+from trackora.gui.app import main
+
+if __name__ == "__main__":
+    sys.exit(main())
+EOF
+chmod 0755 %{buildroot}%{_bindir}/trackora-gui
+
+cat << 'EOF' > %{buildroot}%{_bindir}/trackora-daemon
+#!/usr/bin/python3 -sP
+import sys
+
+APP_DIR = "%{_datadir}/trackora"
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
+from trackora.cli import main
+
+if __name__ == "__main__":
+    sys.exit(main())
+EOF
+chmod 0755 %{buildroot}%{_bindir}/trackora-daemon
+
+# Install systemd user service with PYTHONPATH pointing to %%{_datadir}/trackora
 install -m 0644 -D systemd/trackora.service %{buildroot}%{_userunitdir}/trackora.service
+sed -i 's|^Environment=PYTHONUNBUFFERED=1|Environment=PYTHONUNBUFFERED=1\nEnvironment=PYTHONPATH=%{_datadir}/trackora|' %{buildroot}%{_userunitdir}/trackora.service
 
 # Install desktop entry
 install -m 0644 -D trackora/assets/trackora.desktop %{buildroot}%{_datadir}/applications/trackora.desktop
@@ -85,11 +123,12 @@ if [ $1 -eq 0 ] ; then
 fi
 %systemd_user_postun_with_restart trackora.service
 
-%files -f %{pyproject_files}
+%files
 %doc README.md CONTRIBUTING.md docs/CHANGELOG.md
 %license LICENSE
 %{_bindir}/trackora-gui
 %{_bindir}/trackora-daemon
+%{_datadir}/trackora/
 %{_userunitdir}/trackora.service
 %{_datadir}/applications/trackora.desktop
 %{_metainfodir}/trackora.metainfo.xml
