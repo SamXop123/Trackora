@@ -41,7 +41,7 @@ def is_service_active() -> bool:
     import sys
     if sys.platform == "win32":
         try:
-            from windows.daemon import is_service_active_win
+            from trackora.windows.daemon import is_service_active_win
             return is_service_active_win()
         except Exception:
             return False
@@ -62,7 +62,7 @@ def try_start_service() -> bool:
     import sys
     if sys.platform == "win32":
         try:
-            from windows.daemon import try_start_service_win
+            from trackora.windows.daemon import try_start_service_win
             return try_start_service_win()
         except Exception:
             return False

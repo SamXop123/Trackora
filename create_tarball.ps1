@@ -4,7 +4,6 @@ New-Item -ItemType Directory -Path "$tempDir/Trackora" -Force | Out-Null
 
 $filesToCopy = @(
     "trackora",
-    "windows",
     "shell-extension",
     "systemd",
     "install.sh",
