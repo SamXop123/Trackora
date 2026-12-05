@@ -2,10 +2,27 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass
 import os
 import sys
-from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtCore import QSize
+import threading
+from typing import Callable
+
+from PySide6.QtCore import (
+    QCoreApplication,
+    QFileInfo,
+    QObject,
+    QRunnable,
+    QSize,
+    Qt,
+    QThread,
+    QThreadPool,
+    Signal,
+    Slot,
+)
+from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPixmap
+from PySide6.QtWidgets import QFileIconProvider
 
 # Linux/GNOME icon theme candidate list
 _ICON_THEME_MAP: dict[str, list[str]] = {
@@ -32,35 +49,326 @@ _ICON_THEME_MAP: dict[str, list[str]] = {
     "Cursor": ["co.anysphere.cursor", "cursor"],
 }
 _FALLBACK_ICON = "application-x-executable"
+_RASTER_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".bmp", ".webp")
+_FILE_ICON_EXTS = _RASTER_IMAGE_EXTS + (".ico",)
 
-from typing import Callable
-from collections import defaultdict
-from PySide6.QtCore import QObject, QRunnable, QSize, QThreadPool, Signal
-
-# In-memory cache for resolved icons to avoid heavy scans
+# Main-thread-only caches and pending callback queues for resolved QPixmaps
 _ICON_CACHE: dict[str, QPixmap] = {}
 _MISSING_ICON_CACHE: set[str] = set()
 _PENDING_ICON_CALLBACKS: dict[str, list[Callable[[QPixmap | None], None]]] = defaultdict(list)
 _RESOLVING_ICONS: set[str] = set()
 
 
+@dataclass(frozen=True)
+class _PreparedIconSpec:
+    """Thread-safe icon resolution payload built off the Qt GUI thread."""
+
+    image: QImage | None = None
+    image_paths: tuple[str, ...] = ()
+    exe_path: str | None = None
+    win_desktop_icon: bool = False
+    theme_candidates: tuple[str, ...] = ()
+
+
+def _assert_main_thread(operation: str) -> None:
+    """Ensure Qt GUI objects are only accessed on the main GUI thread."""
+    app = QCoreApplication.instance()
+    if app is not None and QThread.currentThread() != app.thread():
+        raise RuntimeError(f"{operation} must be called on the main Qt GUI thread")
+
+
+def _get_device_pixel_ratio() -> float:
+    """Return the active GUI application's device pixel ratio on the main thread."""
+    app = QCoreApplication.instance()
+    if isinstance(app, QGuiApplication):
+        try:
+            return max(1.0, float(app.devicePixelRatio()))
+        except Exception:
+            pass
+    return 1.0
+
+
 class _IconWorkerSignals(QObject):
-    icon_loaded = Signal(str, int, object)  # app_name, size, QPixmap or None
+    """Main-thread signal relay that delivers worker results via queued execution."""
+
+    icon_loaded = Signal(str, int, object)  # app_name, size, _PreparedIconSpec | None
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.icon_loaded.connect(
+            self._handle_icon_loaded,
+            Qt.ConnectionType.QueuedConnection,
+        )
+
+    @Slot(str, int, object)
+    def _handle_icon_loaded(self, app_name: str, size: int, payload: object) -> None:
+        _on_icon_loaded_slot(app_name, size, payload)
 
 
 _SIGNALS: _IconWorkerSignals | None = None
 
 
 def _get_signals() -> _IconWorkerSignals:
+    """Return the main-thread signal relay, initializing it only on the main thread."""
     global _SIGNALS
+    _assert_main_thread("_get_signals")
+    app = QCoreApplication.instance()
+
+    if _SIGNALS is not None:
+        try:
+            sig_thread = _SIGNALS.thread()
+            sig_parent = _SIGNALS.parent()
+        except RuntimeError:
+            _SIGNALS = None
+        else:
+            if app is not None and (sig_thread != app.thread() or sig_parent is not app):
+                _SIGNALS = None
+
     if _SIGNALS is None:
-        _SIGNALS = _IconWorkerSignals()
-        _SIGNALS.icon_loaded.connect(_on_icon_loaded_slot)
+        _SIGNALS = _IconWorkerSignals(parent=app)
     return _SIGNALS
 
 
-def _on_icon_loaded_slot(app_name: str, size: int, pixmap: QPixmap | None) -> None:
+def _load_qimage_for_icon(path: str, size: int, dpr: float) -> QImage | None:
+    """Load and downscale a raster image into a thread-safe QImage."""
+    if not path or not path.lower().endswith(_RASTER_IMAGE_EXTS):
+        return None
+    if not os.path.exists(path):
+        return None
+
+    image = QImage(path)
+    if image.isNull():
+        return None
+
+    logical_size = max(1, int(size))
+    effective_dpr = max(1.0, float(dpr))
+    max_dim = max(image.width(), image.height())
+    if max_dim > logical_size:
+        target_px = max(logical_size, round(logical_size * effective_dpr))
+        if max_dim > target_px:
+            image = image.scaled(
+                target_px,
+                target_px,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            max_dim = max(image.width(), image.height())
+        actual_dpr = max(1.0, min(effective_dpr, max_dim / logical_size))
+        image.setDevicePixelRatio(actual_dpr)
+    return image
+
+
+def _load_first_qimage(paths: list[str], size: int, dpr: float) -> QImage | None:
+    """Return the first decodable raster QImage from candidate file paths."""
+    for path in paths:
+        image = _load_qimage_for_icon(path, size, dpr)
+        if image is not None:
+            return image
+    return None
+
+
+def _prepare_win32_icon_spec(app_name: str, size: int, dpr: float) -> _PreparedIconSpec:
+    """Resolve Windows executable and UWP icon paths without GUI allocations."""
+    exe_path = _find_win32_exe_path(app_name)
+    if not exe_path:
+        return _PreparedIconSpec()
+
+    image_paths: list[str] = []
+    uwp_icon = None
+    if not exe_path.lower().endswith(_FILE_ICON_EXTS):
+        uwp_icon = _find_uwp_png_icon(exe_path)
+
+    if uwp_icon and os.path.exists(uwp_icon):
+        image_paths.append(uwp_icon)
+    if exe_path.lower().endswith(_FILE_ICON_EXTS) and os.path.exists(exe_path):
+        if exe_path not in image_paths:
+            image_paths.append(exe_path)
+
+    return _PreparedIconSpec(
+        image=_load_first_qimage(image_paths, size, dpr),
+        image_paths=tuple(image_paths),
+        exe_path=exe_path if os.path.exists(exe_path) else None,
+    )
+
+
+def _prepare_linux_icon_spec(
+    app_name: str, lower_name: str, size: int, dpr: float
+) -> _PreparedIconSpec:
+    """Collect Linux theme candidates and desktop image paths off the GUI thread."""
+    raw_candidates = list(_ICON_THEME_MAP.get(app_name, []))
+    try:
+        from trackora.utils.app_names import _get_linux_desktop_index
+
+        dt_index = _get_linux_desktop_index()
+        if lower_name in dt_index:
+            dt_icon = dt_index[lower_name][1]
+            if dt_icon and dt_icon not in raw_candidates:
+                raw_candidates.insert(0, dt_icon)
+        else:
+            for k, (_, dt_icon) in dt_index.items():
+                if (
+                    k.startswith(lower_name + ".")
+                    or k.endswith("." + lower_name)
+                    or lower_name in k.split(".")
+                ) and dt_icon:
+                    if dt_icon not in raw_candidates:
+                        raw_candidates.insert(0, dt_icon)
+                    break
+    except Exception:
+        pass
+
+    for name_variant in (app_name, app_name.lower(), app_name.lower().replace(" ", "-")):
+        if name_variant not in raw_candidates:
+            raw_candidates.append(name_variant)
+
+    image_paths: list[str] = []
+    theme_candidates: list[str] = []
+    seen_themes: set[str] = set()
+    for name in raw_candidates:
+        if os.path.isabs(name) and os.path.isfile(name):
+            if name not in image_paths:
+                image_paths.append(name)
+            continue
+        for test_name in (name, name.lower(), name.replace(" ", "-")):
+            if test_name and test_name not in seen_themes:
+                seen_themes.add(test_name)
+                theme_candidates.append(test_name)
+
+    return _PreparedIconSpec(
+        image=_load_first_qimage(image_paths, size, dpr),
+        image_paths=tuple(image_paths),
+        theme_candidates=tuple(theme_candidates),
+    )
+
+
+def _prepare_icon_spec(app_name: str, size: int, dpr: float = 1.0) -> _PreparedIconSpec:
+    """Perform worker-safe path discovery and raster QImage loading."""
+    if not app_name or not app_name.strip():
+        return _PreparedIconSpec()
+
+    lower_name = app_name.lower().strip()
+
+    # Trackora asset logo fallback (works across all platforms)
+    if lower_name in ("trackora", "trackora dashboard", "trackora-dashboard"):
+        try:
+            from trackora.utils.paths import get_asset_path
+
+            logo_path = get_asset_path("trackora_logo.png")
+            if logo_path.exists():
+                logo_str = str(logo_path)
+                return _PreparedIconSpec(
+                    image=_load_qimage_for_icon(logo_str, size, dpr),
+                    image_paths=(logo_str,),
+                )
+        except Exception:
+            pass
+        return _PreparedIconSpec()
+
+    if lower_name == "desktop":
+        if sys.platform == "win32":
+            return _PreparedIconSpec(win_desktop_icon=True)
+        return _PreparedIconSpec(
+            theme_candidates=(
+                "user-desktop",
+                "desktop",
+                "preferences-desktop-wallpaper",
+                "preferences-desktop",
+            )
+        )
+
+    if sys.platform == "win32":
+        return _prepare_win32_icon_spec(app_name, size, dpr)
+
+    return _prepare_linux_icon_spec(app_name, lower_name, size, dpr)
+
+
+def _icon_to_valid_pixmap(icon: QIcon, size: int) -> QPixmap | None:
+    """Extract a non-null QPixmap from a QIcon on the main GUI thread."""
+    if icon.isNull():
+        return None
+    pixmap = icon.pixmap(QSize(size, size))
+    return pixmap if not pixmap.isNull() else None
+
+
+def _materialize_icon_pixmap(spec: _PreparedIconSpec | None, size: int) -> QPixmap | None:
+    """Convert a prepared icon spec into a QPixmap on the main GUI thread."""
+    _assert_main_thread("_materialize_icon_pixmap")
+    if spec is None:
+        return None
+
+    if spec.image is not None and not spec.image.isNull():
+        pixmap = QPixmap.fromImage(spec.image)
+        if not pixmap.isNull():
+            return pixmap
+
+    for path in spec.image_paths:
+        try:
+            pixmap = _icon_to_valid_pixmap(QIcon(path), size)
+            if pixmap is not None:
+                return pixmap
+        except Exception:
+            continue
+
+    provider_target: QFileIconProvider.IconType | QFileInfo | None = None
+    if spec.win_desktop_icon:
+        provider_target = QFileIconProvider.IconType.Desktop
+    elif spec.exe_path:
+        provider_target = QFileInfo(spec.exe_path)
+
+    if provider_target is not None:
+        try:
+            pixmap = _icon_to_valid_pixmap(QFileIconProvider().icon(provider_target), size)
+            if pixmap is not None:
+                return pixmap
+        except Exception:
+            pass
+
+    for theme_name in spec.theme_candidates:
+        try:
+            pixmap = _icon_to_valid_pixmap(QIcon.fromTheme(theme_name), size)
+            if pixmap is not None:
+                return pixmap
+        except Exception:
+            continue
+
+    return None
+
+
+def _cache_icon_pixmap(cache_key: str, pixmap: QPixmap | None) -> QPixmap | None:
+    """Store resolved QPixmap or missing-icon sentinel in the main-thread caches."""
+    if pixmap is not None and not pixmap.isNull():
+        _ICON_CACHE[cache_key] = pixmap
+        return pixmap
+    _MISSING_ICON_CACHE.add(cache_key)
+    return None
+
+
+def _on_icon_loaded_slot(
+    app_name: str,
+    size: int,
+    payload: _PreparedIconSpec | QImage | QPixmap | None,
+) -> None:
+    """Finalize icon pixmap creation and notify waiting UI callbacks on the main thread."""
+    _assert_main_thread("_on_icon_loaded_slot")
     cache_key = f"{app_name}_{size}"
+    _RESOLVING_ICONS.discard(cache_key)
+
+    if cache_key in _ICON_CACHE:
+        pixmap: QPixmap | None = _ICON_CACHE[cache_key]
+    elif cache_key in _MISSING_ICON_CACHE:
+        pixmap = None
+    else:
+        if isinstance(payload, _PreparedIconSpec):
+            raw_pixmap = _materialize_icon_pixmap(payload, size)
+        elif isinstance(payload, QImage):
+            raw_pixmap = QPixmap.fromImage(payload) if not payload.isNull() else None
+        elif isinstance(payload, QPixmap):
+            raw_pixmap = payload if not payload.isNull() else None
+        else:
+            raw_pixmap = None
+
+        pixmap = _cache_icon_pixmap(cache_key, raw_pixmap)
+
     callbacks = _PENDING_ICON_CALLBACKS.pop(cache_key, [])
     for cb in callbacks:
         try:
@@ -70,133 +378,48 @@ def _on_icon_loaded_slot(app_name: str, size: int, pixmap: QPixmap | None) -> No
 
 
 class _AsyncIconTask(QRunnable):
-    def __init__(self, app_name: str, size: int):
+    """Worker runnable that resolves icon paths and QImages without touching Qt GUI classes."""
+
+    def __init__(
+        self,
+        app_name: str,
+        size: int,
+        dpr: float,
+        signals: _IconWorkerSignals,
+    ) -> None:
         super().__init__()
+        self.setAutoDelete(True)
         self.app_name = app_name
         self.size = size
+        self.dpr = dpr
+        self._signals = signals
 
     def run(self) -> None:
+        spec: _PreparedIconSpec | None = None
         try:
-            pixmap = _resolve_app_icon_sync(self.app_name, self.size)
+            spec = _prepare_icon_spec(self.app_name, self.size, self.dpr)
         except Exception:
-            pixmap = None
+            spec = None
         finally:
-            _RESOLVING_ICONS.discard(f"{self.app_name}_{self.size}")
             try:
-                _get_signals().icon_loaded.emit(self.app_name, self.size, pixmap)
+                self._signals.icon_loaded.emit(self.app_name, self.size, spec)
+            except RuntimeError:
+                pass
             except Exception:
                 pass
 
 
 def _resolve_app_icon_sync(app_name: str, size: int) -> QPixmap | None:
-    """Internal synchronous icon resolver."""
+    """Internal synchronous icon resolver (main GUI thread only)."""
+    _assert_main_thread("_resolve_app_icon_sync")
     cache_key = f"{app_name}_{size}"
     if cache_key in _ICON_CACHE:
         return _ICON_CACHE[cache_key]
     if cache_key in _MISSING_ICON_CACHE:
         return None
 
-    pixmap = None
-
-    # Trackora asset logo fallback (works across all platforms)
-    if app_name.lower() in ("trackora", "trackora dashboard", "trackora-dashboard"):
-        try:
-            from trackora.utils.paths import get_asset_path
-            logo_path = get_asset_path("trackora_logo.png")
-            if logo_path.exists():
-                icon = QIcon(str(logo_path))
-                if not icon.isNull():
-                    pixmap = icon.pixmap(size, size)
-        except Exception:
-            pass
-
-    if pixmap is None:
-        if app_name.lower() == "desktop":
-            if sys.platform == "win32":
-                try:
-                    from PySide6.QtWidgets import QFileIconProvider
-                    provider = QFileIconProvider()
-                    icon = provider.icon(QFileIconProvider.IconType.Desktop)
-                    if not icon.isNull():
-                        pixmap = icon.pixmap(size, size)
-                except Exception:
-                    pass
-            else:
-                candidates = ["user-desktop", "desktop", "preferences-desktop-wallpaper", "preferences-desktop"]
-                for name in candidates:
-                    icon = QIcon.fromTheme(name)
-                    if not icon.isNull():
-                        pixmap = icon.pixmap(QSize(size, size))
-                        break
-        elif sys.platform == "win32":
-            # Windows native executable icon extraction
-            exe_path = _find_win32_exe_path(app_name)
-            if exe_path:
-                try:
-                    uwp_icon = _find_uwp_png_icon(exe_path)
-                    if uwp_icon and os.path.exists(uwp_icon):
-                        icon = QIcon(uwp_icon)
-                        if not icon.isNull():
-                            pixmap = icon.pixmap(size, size)
-
-                    if pixmap is None:
-                        if exe_path.lower().endswith((".png", ".jpg", ".jpeg")):
-                            icon = QIcon(exe_path)
-                            if not icon.isNull():
-                                pixmap = icon.pixmap(size, size)
-                        else:
-                            from PySide6.QtWidgets import QFileIconProvider
-                            from PySide6.QtCore import QFileInfo
-                            provider = QFileIconProvider()
-                            icon = provider.icon(QFileInfo(exe_path))
-                            if not icon.isNull():
-                                pixmap = icon.pixmap(size, size)
-                except Exception:
-                    pass
-        else:
-            # Linux standard XDG desktop icon theme lookup
-            candidates = list(_ICON_THEME_MAP.get(app_name, []))
-
-            # Query Linux desktop entry index for Icon= field if present
-            try:
-                from trackora.utils.app_names import _get_linux_desktop_index
-                dt_index = _get_linux_desktop_index()
-                clean_app = app_name.lower().strip()
-                if clean_app in dt_index:
-                    dt_icon = dt_index[clean_app][1]
-                    if dt_icon and dt_icon not in candidates:
-                        candidates.insert(0, dt_icon)
-                else:
-                    for k, (_, dt_icon) in dt_index.items():
-                        if (k.startswith(clean_app + ".") or k.endswith("." + clean_app) or clean_app in k.split(".")) and dt_icon:
-                            if dt_icon not in candidates:
-                                candidates.insert(0, dt_icon)
-                            break
-            except Exception:
-                pass
-
-            # Add generic fallback name variants
-            for name_variant in [app_name, app_name.lower(), app_name.lower().replace(" ", "-")]:
-                if name_variant not in candidates:
-                    candidates.append(name_variant)
-
-            for name in candidates:
-                # Try exact name, lowercased name, and hyphenated name
-                for test_name in (name, name.lower(), name.replace(" ", "-")):
-                    icon = QIcon.fromTheme(test_name)
-                    if not icon.isNull():
-                        pixmap = icon.pixmap(QSize(size, size))
-                        break
-                if pixmap is not None:
-                    break
-
-    if pixmap is not None:
-        _ICON_CACHE[cache_key] = pixmap
-    else:
-        _MISSING_ICON_CACHE.add(cache_key)
-
-    return pixmap
-
+    spec = _prepare_icon_spec(app_name, size, _get_device_pixel_ratio())
+    return _cache_icon_pixmap(cache_key, _materialize_icon_pixmap(spec, size))
 
 
 def get_app_icon(
@@ -205,10 +428,12 @@ def get_app_icon(
     on_loaded: Callable[[QPixmap | None], None] | None = None,
 ) -> QPixmap | None:
     """Retrieve application icon.
-    
-    If on_loaded is provided and icon is not yet cached, it resolves the icon
-    asynchronously in the background without blocking the UI thread (0ms latency).
+
+    If on_loaded is provided and the icon is not yet cached, heavy lookup and
+    QImage loading run asynchronously in a worker thread while QIcon/QPixmap/
+    QFileIconProvider operations run strictly on the main GUI thread.
     """
+    _assert_main_thread("get_app_icon")
     cache_key = f"{app_name}_{size}"
     if cache_key in _ICON_CACHE:
         return _ICON_CACHE[cache_key]
@@ -216,10 +441,11 @@ def get_app_icon(
         return None
 
     if on_loaded is not None:
+        signals = _get_signals()
         _PENDING_ICON_CALLBACKS[cache_key].append(on_loaded)
         if cache_key not in _RESOLVING_ICONS:
             _RESOLVING_ICONS.add(cache_key)
-            task = _AsyncIconTask(app_name, size)
+            task = _AsyncIconTask(app_name, size, _get_device_pixel_ratio(), signals)
             QThreadPool.globalInstance().start(task)
         return None
 
@@ -250,31 +476,42 @@ _START_MENU_SHORTCUT_INDEX: dict[str, str] | None = None
 _EXE_SEARCH_CACHE: dict[str, str | None] = {}
 _EXE_PATHS_JSON_CACHE: dict[str, str] = {}
 _EXE_PATHS_JSON_MTIME: float = -1.0
+_START_MENU_LOCK = threading.Lock()
+_EXE_SEARCH_LOCK = threading.Lock()
+_EXE_PATHS_LOCK = threading.Lock()
 
 
 def _get_start_menu_shortcuts() -> dict[str, str]:
     global _START_MENU_SHORTCUT_INDEX
-    if _START_MENU_SHORTCUT_INDEX is not None:
+    with _START_MENU_LOCK:
+        if _START_MENU_SHORTCUT_INDEX is not None:
+            return _START_MENU_SHORTCUT_INDEX
+
+        shortcuts: dict[str, str] = {}
+        start_menu_dirs = [
+            os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs"),
+            os.path.join(os.environ.get("ALLUSERSPROFILE", ""), "Microsoft", "Windows", "Start Menu", "Programs"),
+        ]
+        for sm_dir in start_menu_dirs:
+            if not os.path.exists(sm_dir):
+                continue
+            try:
+                for root_dir, _, files in os.walk(sm_dir):
+                    for f in files:
+                        if f.lower().endswith(".lnk"):
+                            fname_lower = os.path.splitext(f.lower())[0]
+                            if fname_lower not in shortcuts:
+                                shortcuts[fname_lower] = os.path.join(root_dir, f)
+            except Exception:
+                pass
+        _START_MENU_SHORTCUT_INDEX = shortcuts
         return _START_MENU_SHORTCUT_INDEX
 
-    _START_MENU_SHORTCUT_INDEX = {}
-    start_menu_dirs = [
-        os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs"),
-        os.path.join(os.environ.get("ALLUSERSPROFILE", ""), "Microsoft", "Windows", "Start Menu", "Programs"),
-    ]
-    for sm_dir in start_menu_dirs:
-        if not os.path.exists(sm_dir):
-            continue
-        try:
-            for root_dir, _, files in os.walk(sm_dir):
-                for f in files:
-                    if f.lower().endswith(".lnk"):
-                        fname_lower = os.path.splitext(f.lower())[0]
-                        if fname_lower not in _START_MENU_SHORTCUT_INDEX:
-                            _START_MENU_SHORTCUT_INDEX[fname_lower] = os.path.join(root_dir, f)
-        except Exception:
-            pass
-    return _START_MENU_SHORTCUT_INDEX
+
+def _cache_win32_exe_path(app_lower: str, path: str | None) -> str | None:
+    with _EXE_SEARCH_LOCK:
+        _EXE_SEARCH_CACHE[app_lower] = path
+    return path
 
 
 def _find_win32_exe_path(app_name: str) -> str | None:
@@ -283,8 +520,9 @@ def _find_win32_exe_path(app_name: str) -> str | None:
         return None
 
     app_lower = app_name.lower().strip()
-    if app_lower in _EXE_SEARCH_CACHE:
-        return _EXE_SEARCH_CACHE[app_lower]
+    with _EXE_SEARCH_LOCK:
+        if app_lower in _EXE_SEARCH_CACHE:
+            return _EXE_SEARCH_CACHE[app_lower]
 
     # 0. Check direct known installation paths for common desktop apps
     known_paths = {
@@ -336,8 +574,7 @@ def _find_win32_exe_path(app_name: str) -> str | None:
     if app_lower in known_paths:
         for p in known_paths[app_lower]:
             if p and os.path.exists(p):
-                _EXE_SEARCH_CACHE[app_lower] = p
-                return p
+                return _cache_win32_exe_path(app_lower, p)
 
     # Build search variants including aliases
     search_names = {app_lower, app_lower.replace(" ", "-"), app_lower.replace(" ", "_")}
@@ -351,20 +588,20 @@ def _find_win32_exe_path(app_name: str) -> str | None:
         global _EXE_PATHS_JSON_MTIME, _EXE_PATHS_JSON_CACHE
         cache_file = trackora_data_dir() / "exe_paths.json"
         if cache_file.exists():
-            mtime = cache_file.stat().st_mtime
-            if mtime != _EXE_PATHS_JSON_MTIME:
-                _EXE_PATHS_JSON_CACHE = json.loads(cache_file.read_text(encoding="utf-8"))
-                _EXE_PATHS_JSON_MTIME = mtime
-            for key, val in _EXE_PATHS_JSON_CACHE.items():
+            with _EXE_PATHS_LOCK:
+                mtime = cache_file.stat().st_mtime
+                if mtime != _EXE_PATHS_JSON_MTIME:
+                    _EXE_PATHS_JSON_CACHE = json.loads(cache_file.read_text(encoding="utf-8"))
+                    _EXE_PATHS_JSON_MTIME = mtime
+                exe_paths_snapshot = list(_EXE_PATHS_JSON_CACHE.items())
+            for key, val in exe_paths_snapshot:
                 if key.lower() in search_names:
                     if val and os.path.exists(val):
                         if "WindowsApps" in val or "Packages" in val:
                             uwp_icon = _find_uwp_png_icon(val)
                             if uwp_icon:
-                                _EXE_SEARCH_CACHE[app_lower] = uwp_icon
-                                return uwp_icon
-                        _EXE_SEARCH_CACHE[app_lower] = val
-                        return val
+                                return _cache_win32_exe_path(app_lower, uwp_icon)
+                        return _cache_win32_exe_path(app_lower, val)
     except Exception:
         pass
 
@@ -378,8 +615,7 @@ def _find_win32_exe_path(app_name: str) -> str | None:
     if app_lower in sys_fallbacks:
         path = sys_fallbacks[app_lower]
         if os.path.exists(path):
-            _EXE_SEARCH_CACHE[app_lower] = path
-            return path
+            return _cache_win32_exe_path(app_lower, path)
 
     # 3. Registry App Paths
     try:
@@ -392,8 +628,7 @@ def _find_win32_exe_path(app_name: str) -> str | None:
                         with winreg.OpenKey(root, key_path) as key:
                             val, _ = winreg.QueryValueEx(key, "")
                             if val and os.path.exists(val):
-                                _EXE_SEARCH_CACHE[app_lower] = val
-                                return val
+                                return _cache_win32_exe_path(app_lower, val)
                     except OSError:
                         continue
     except Exception:
@@ -404,17 +639,14 @@ def _find_win32_exe_path(app_name: str) -> str | None:
         sm_shortcuts = _get_start_menu_shortcuts()
         for sname in search_names:
             if sname in sm_shortcuts:
-                _EXE_SEARCH_CACHE[app_lower] = sm_shortcuts[sname]
-                return sm_shortcuts[sname]
+                return _cache_win32_exe_path(app_lower, sm_shortcuts[sname])
         for key, path in sm_shortcuts.items():
             if any(sname in key for sname in search_names if len(sname) >= 3):
-                _EXE_SEARCH_CACHE[app_lower] = path
-                return path
+                return _cache_win32_exe_path(app_lower, path)
     except Exception:
         pass
 
-    _EXE_SEARCH_CACHE[app_lower] = None
-    return None
+    return _cache_win32_exe_path(app_lower, None)
 
 
 def _find_uwp_png_icon(exe_path: str) -> str | None:
