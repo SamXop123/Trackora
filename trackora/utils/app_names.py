@@ -6,6 +6,7 @@ from __future__ import annotations
 import glob
 import os
 import sys
+import threading
 
 _APP_NAME_MAP: dict[str, str] = {
     # Development
@@ -113,60 +114,64 @@ _APP_NAME_MAP: dict[str, str] = {
 }
 
 _LINUX_DESKTOP_CACHE: dict[str, tuple[str, str]] | None = None
+_LINUX_DESKTOP_CACHE_LOCK = threading.Lock()
 
 
 def _get_linux_desktop_index() -> dict[str, tuple[str, str]]:
     """Scan and cache Linux application .desktop files for Name= and Icon= metadata."""
     global _LINUX_DESKTOP_CACHE
-    if _LINUX_DESKTOP_CACHE is not None:
+    with _LINUX_DESKTOP_CACHE_LOCK:
+        if _LINUX_DESKTOP_CACHE is not None:
+            return _LINUX_DESKTOP_CACHE
+
+        cache: dict[str, tuple[str, str]] = {}
+        if sys.platform == "win32":
+            _LINUX_DESKTOP_CACHE = cache
+            return _LINUX_DESKTOP_CACHE
+
+        desktop_dirs = [
+            "/usr/share/applications",
+            "/usr/local/share/applications",
+            os.path.expanduser("~/.local/share/applications"),
+            "/var/lib/flatpak/exports/share/applications",
+            os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/snapd/desktop/applications",
+        ]
+
+        for d in desktop_dirs:
+            if not os.path.exists(d):
+                continue
+            try:
+                for path in glob.glob(os.path.join(d, "*.desktop")):
+                    app_id = os.path.basename(path)
+                    if app_id.lower().endswith(".desktop"):
+                        app_id = app_id[:-8]
+                    app_id_lower = app_id.lower()
+
+                    name, icon = None, None
+                    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                        in_entry = False
+                        for line in f:
+                            line = line.strip()
+                            if line == "[Desktop Entry]":
+                                in_entry = True
+                                continue
+                            elif line.startswith("[") and line.endswith("]"):
+                                in_entry = False
+                            if in_entry:
+                                if line.startswith("Name=") and not name:
+                                    name = line[5:].strip()
+                                elif line.startswith("Icon=") and not icon:
+                                    icon = line[5:].strip()
+                                if name and icon:
+                                    break
+                    if name:
+                        cache[app_id_lower] = (name, icon or "")
+            except Exception:
+                pass
+
+        _LINUX_DESKTOP_CACHE = cache
         return _LINUX_DESKTOP_CACHE
-
-    _LINUX_DESKTOP_CACHE = {}
-    if sys.platform == "win32":
-        return _LINUX_DESKTOP_CACHE
-
-    desktop_dirs = [
-        "/usr/share/applications",
-        "/usr/local/share/applications",
-        os.path.expanduser("~/.local/share/applications"),
-        "/var/lib/flatpak/exports/share/applications",
-        os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
-        "/var/lib/snapd/desktop/applications",
-    ]
-
-    for d in desktop_dirs:
-        if not os.path.exists(d):
-            continue
-        try:
-            for path in glob.glob(os.path.join(d, "*.desktop")):
-                app_id = os.path.basename(path)
-                if app_id.lower().endswith(".desktop"):
-                    app_id = app_id[:-8]
-                app_id_lower = app_id.lower()
-
-                name, icon = None, None
-                with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                    in_entry = False
-                    for line in f:
-                        line = line.strip()
-                        if line == "[Desktop Entry]":
-                            in_entry = True
-                            continue
-                        elif line.startswith("[") and line.endswith("]"):
-                            in_entry = False
-                        if in_entry:
-                            if line.startswith("Name=") and not name:
-                                name = line[5:].strip()
-                            elif line.startswith("Icon=") and not icon:
-                                icon = line[5:].strip()
-                            if name and icon:
-                                break
-                if name:
-                    _LINUX_DESKTOP_CACHE[app_id_lower] = (name, icon or "")
-        except Exception:
-            pass
-
-    return _LINUX_DESKTOP_CACHE
 
 
 def _find_linux_desktop_name(raw_app: str) -> str | None:
