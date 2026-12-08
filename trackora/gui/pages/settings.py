@@ -781,7 +781,7 @@ class SettingsPage(QWidget):
         # Launch & Auto-Track on Startup (Windows only)
         import sys
         if sys.platform == "win32":
-            from windows.startup import is_windows_startup_enabled, set_windows_startup
+            from trackora.windows.startup import is_windows_startup_enabled, set_windows_startup
             clo.addWidget(_ControlRow("Auto-Track on Startup", 
                 _create_switch(is_windows_startup_enabled(), set_windows_startup),
                 "Automatically start tracking in the background when logging into Windows."
@@ -1107,7 +1107,7 @@ class SettingsPage(QWidget):
     def _update_extension_status(self) -> None:
         import sys
         if sys.platform == "win32":
-            from windows.daemon import is_service_active_win
+            from trackora.windows.daemon import is_service_active_win
             daemon_active = is_service_active_win()
             if not daemon_active:
                 self._kv_track.set_value("● Disconnected", _RED)

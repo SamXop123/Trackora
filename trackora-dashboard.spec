@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_submodules
 
-hiddenimports = ['windows', 'windows.daemon', 'windows.startup', 'windows.tracker']
+hiddenimports = ['trackora.windows', 'trackora.windows.daemon', 'trackora.windows.startup', 'trackora.windows.tracker']
 hiddenimports += collect_submodules('trackora')
 
 

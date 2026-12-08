@@ -64,7 +64,7 @@ def get_default_provider(state_path: Path | None = None) -> WindowStateProvider:
     import sys
     if sys.platform == "win32":
         try:
-            from windows.tracker import WindowsNativeWindowStateProvider
+            from trackora.windows.tracker import WindowsNativeWindowStateProvider
             return WindowsNativeWindowStateProvider()
         except ImportError:
             return DummyWindowStateProvider()
