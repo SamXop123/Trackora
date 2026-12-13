@@ -34,6 +34,7 @@ class SettingsConfig:
     
     # Advanced
     auto_backup_daily: bool = False
+    enable_debug_logging: bool = False
 
 
 class SettingsManager:

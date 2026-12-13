@@ -315,7 +315,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Start Trackora minimized in the system tray.",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Enable debug logging output.",
+    )
     args = parser.parse_args(argv)
+
+    from trackora.utils.logging import log_debug, set_debug_enabled
+    from trackora.utils.settings import settings_manager
+
+    settings_manager.load()
+    set_debug_enabled(bool(args.debug or settings_manager.get("enable_debug_logging")))
 
     from trackora.utils.lock import TrackoraInstanceLock
     from trackora.utils.paths import default_gui_lock_path
@@ -395,8 +406,6 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
 
-    from trackora.utils.logging import log_debug
-
     log_debug("Main entrypoint reached")
     # Verification: Verify background tracking service is running (auto-starting if not)
     active1 = is_service_active()
@@ -428,7 +437,6 @@ def main(argv: list[str] | None = None) -> int:
         database_path=database_path,
         refresh_seconds=max(args.refresh_seconds, 2),
     )
-    from trackora.utils.settings import settings_manager
     if args.minimized or settings_manager.get("start_minimized"):
         log_debug("Starting minimized in system tray...")
         window.hide()
