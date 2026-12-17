@@ -271,7 +271,10 @@ fi
 
 # Reload systemd user daemon so it registers the service
 echo -e "[INFO] Reloading systemd user config..."
-systemctl --user daemon-reload
+if ! systemctl --user daemon-reload; then
+    echo -e "${RED}[FAIL] Error: Failed to reload systemd user config.${NC}"
+    exit 1
+fi
 
 # 1. Automatically enable the GNOME Shell extension
 echo -e "[INFO] Enabling GNOME Shell extension..."
@@ -286,17 +289,29 @@ else
     echo -e "${YELLOW}[WARN] gnome-extensions CLI tool not found. You may need to enable it manually.${NC}"
 fi
 
-# 2. Automatically start the Trackora systemd user service once during installation
-echo -e "[INFO] Starting Trackora background service..."
-systemctl --user start trackora.service
-if [ $? -eq 0 ]; then
+# 2. Enable (for autostart on login) and start/restart the Trackora systemd user service
+echo -e "[INFO] Enabling and starting Trackora background service..."
+if ! systemctl --user enable trackora.service; then
+    echo -e "${RED}[FAIL] Error: Failed to enable trackora.service.${NC}"
+    exit 1
+fi
+
+if systemctl --user is-active --quiet trackora.service; then
+    systemctl --user restart trackora.service
+    START_STATUS=$?
+else
+    systemctl --user start trackora.service
+    START_STATUS=$?
+fi
+
+if [ $START_STATUS -eq 0 ]; then
     # Health check
     echo -e "[INFO] Running service health check..."
     sleep 1.5
-    if systemctl --user is-active --quiet trackora.service; then
-        echo -e "${GREEN}✔ Trackora tracking service is running and healthy.${NC}"
+    if systemctl --user is-active --quiet trackora.service && systemctl --user is-enabled --quiet trackora.service; then
+        echo -e "${GREEN}✔ Trackora tracking service is enabled, running, and healthy.${NC}"
     else
-        echo -e "${RED}[FAIL] Error: Trackora tracking service is registered but failed to remain active.${NC}"
+        echo -e "${RED}[FAIL] Error: Trackora tracking service is not enabled and active after installation.${NC}"
         echo -e "${RED}Recent Service Logs:${NC}"
         journalctl --user -u trackora.service -n 10 --no-pager
         exit 1
