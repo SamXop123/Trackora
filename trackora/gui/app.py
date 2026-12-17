@@ -315,7 +315,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Start Trackora minimized in the system tray.",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Enable debug logging output.",
+    )
     args = parser.parse_args(argv)
+
+    from trackora.utils.logging import log_debug, set_debug_enabled
+    from trackora.utils.settings import settings_manager
+
+    settings_manager.load()
+    set_debug_enabled(bool(args.debug or settings_manager.get("enable_debug_logging")))
 
     from trackora.utils.lock import TrackoraInstanceLock
     from trackora.utils.paths import default_gui_lock_path
@@ -395,46 +406,45 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
 
-    print("[DEBUG] Main entrypoint reached", flush=True)
+    log_debug("Main entrypoint reached")
     # Verification: Verify background tracking service is running (auto-starting if not)
     active1 = is_service_active()
-    print(f"[DEBUG] is_service_active 1: {active1}", flush=True)
+    log_debug(f"is_service_active 1: {active1}")
     if not active1:
         started = try_start_service()
-        print(f"[DEBUG] try_start_service result: {started}", flush=True)
+        log_debug(f"try_start_service result: {started}")
 
     # Allow time for status propagation (Windows daemon process startup)
     if sys.platform == "win32" and not active1:
-        print("[DEBUG] Waiting 1.0 seconds for daemon to initialize...", flush=True)
+        log_debug("Waiting 1.0 seconds for daemon to initialize...")
         time.sleep(1.0)
 
     active2 = is_service_active()
-    print(f"[DEBUG] is_service_active 2: {active2}", flush=True)
+    log_debug(f"is_service_active 2: {active2}")
     if not active2:
-        print("[DEBUG] Showing ServiceStatusDialog...", flush=True)
+        log_debug("Showing ServiceStatusDialog...")
         dialog = ServiceStatusDialog()
         res = dialog.exec()
-        print(f"[DEBUG] dialog.exec returned: {res}", flush=True)
+        log_debug(f"dialog.exec returned: {res}")
         if res != QDialog.DialogCode.Accepted:
-            print("[DEBUG] Dialog not accepted. Exiting with 0.", flush=True)
+            log_debug("Dialog not accepted. Exiting with 0.")
             return 0
 
-    print("[DEBUG] Initializing MainWindow...", flush=True)
+    log_debug("Initializing MainWindow...")
     database_path = args.database.expanduser() if args.database else default_database_path()
-    print(f"[DEBUG] Database path: {database_path}", flush=True)
+    log_debug(f"Database path: {database_path}")
     window = MainWindow(
         database_path=database_path,
         refresh_seconds=max(args.refresh_seconds, 2),
     )
-    from trackora.utils.settings import settings_manager
     if args.minimized or settings_manager.get("start_minimized"):
-        print("[DEBUG] Starting minimized in system tray...", flush=True)
+        log_debug("Starting minimized in system tray...")
         window.hide()
     else:
-        print("[DEBUG] Showing MainWindow...", flush=True)
+        log_debug("Showing MainWindow...")
         window.show()
 
-    print("[DEBUG] Running app.exec()...", flush=True)
+    log_debug("Running app.exec()...")
     ret = app.exec()
-    print(f"[DEBUG] app.exec finished with: {ret}", flush=True)
+    log_debug(f"app.exec finished with: {ret}")
     return ret
