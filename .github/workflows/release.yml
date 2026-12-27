@@ -126,9 +126,106 @@ jobs:
             dist/trackora-*.tar.gz
           if-no-files-found: error
 
+  build-deb:
+    name: Build Linux Mint / Ubuntu .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt6 X11 runtime and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 \
+            python3-venv \
+            python3-pip \
+            dpkg-dev \
+            binutils \
+            desktop-file-utils \
+            xvfb \
+            openbox \
+            x11-utils \
+            libxss1 \
+            libegl1 \
+            libgl1 \
+            libdbus-1-3 \
+            libfontconfig1 \
+            libx11-6 \
+            libxext6 \
+            libxrender1 \
+            libxkbcommon-x11-0 \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-randr0 \
+            libxcb-xfixes0 \
+            libxi6 \
+            libx11-xcb1
+
+      - name: Set up Python 3.12 build environment
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Run unit test suite (including X11 / Mint tests)
+        run: |
+          QT_QPA_PLATFORM=offscreen xvfb-run -a python3 -m unittest discover -s tests -v
+
+      - name: Live X11 tracking smoke test (Xvfb + Openbox + PySide6 window)
+        run: |
+          cat << 'EOF' > /tmp/x11_smoke.py
+          import time
+          from PySide6.QtWidgets import QApplication, QWidget
+          from trackora.x11.tracker import X11WindowStateProvider
+          app = QApplication([])
+          w = QWidget()
+          w.setWindowTitle("Trackora X11 Live Check")
+          w.resize(300, 200)
+          w.show()
+          w.raise_()
+          w.activateWindow()
+          for _ in range(25):
+              app.processEvents()
+              time.sleep(0.05)
+          with X11WindowStateProvider() as p:
+              res = p.get_window_state()
+          print("Live X11 result:", res)
+          assert res.error is None and res.state is not None, res
+          assert "Trackora X11 Live Check" in res.state.title, res
+          EOF
+          xvfb-run -a bash -c 'openbox & WM_PID=$!; trap "kill $WM_PID 2>/dev/null || true" EXIT; sleep 1; python3 /tmp/x11_smoke.py'
+
+      - name: Build .deb package
+        run: |
+          chmod +x mint/build-deb.sh
+          ./mint/build-deb.sh
+
+      - name: Smoke-test installing and running .deb package
+        run: |
+          sudo apt-get install -y ./dist/trackora_*.deb
+          trackora-daemon --help
+          QT_QPA_PLATFORM=offscreen trackora-gui --help
+
+      - name: Upload Mint / Ubuntu .deb package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mint-deb-package
+          path: dist/trackora_*.deb
+          if-no-files-found: error
+
   release:
     name: Create GitHub Release
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-deb]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

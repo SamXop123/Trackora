@@ -54,6 +54,7 @@ mkdir -p "${TEMP_DIR}/trackora-${VERSION}"
 # Copy all source files cleanly excluding build artifacts and heavy web dependencies
 EXCLUDES=(
     --exclude="rpmbuild"
+    --exclude="build-deb"
     --exclude="dist"
     --exclude=".git"
     --exclude="scratch"
