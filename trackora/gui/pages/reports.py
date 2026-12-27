@@ -879,5 +879,4 @@ class ReportsPage(QWidget):
             "categories": [{"name":c,"seconds":d,"pct":p}
                            for c,d,p in self._last_data.category_breakdown]}
         with open(path, "w", encoding="utf-8") as f:
-
             json.dump(obj, f, indent=2, ensure_ascii=False)
