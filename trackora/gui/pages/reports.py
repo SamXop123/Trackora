@@ -851,9 +851,7 @@ class ReportsPage(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, "Export CSV", "trackora_report.csv", "CSV (*.csv)")
         if not path: return
         # utf-8-sig: app names can hold emoji/CJK/Cyrillic, which crash a
-
         # Windows cp1252 locale; the BOM lets Excel detect UTF-8 (#38).
-
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
             rng_header = f"Custom Range ({self._start_date_edit.date().toString('yyyy-MM-dd')} to {self._end_date_edit.date().toString('yyyy-MM-dd')})" if self._active_range == "Custom Range" else self._active_range
