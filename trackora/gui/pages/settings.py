@@ -1106,6 +1106,14 @@ class SettingsPage(QWidget):
 
     def _update_extension_status(self) -> None:
         import sys
+        is_x11 = False
+        if sys.platform != "win32":
+            try:
+                from trackora.x11.session import is_x11_session
+                is_x11 = is_x11_session()
+            except Exception:
+                is_x11 = False
+
         if sys.platform == "win32":
             from trackora.windows.daemon import is_service_active_win
             daemon_active = is_service_active_win()
@@ -1119,6 +1127,20 @@ class SettingsPage(QWidget):
 
             from trackora.window_state import get_default_provider
             res = get_default_provider().get_window_state()
+        elif is_x11:
+            from trackora.x11.session import is_x11_service_active
+            if not is_x11_service_active():
+                self._kv_track.set_value("● Disconnected", _RED)
+                self._kv_ext.set_value("● Disconnected", _RED)
+                self._kv_app.set_value("—", _TEXT_MUTED)
+                self._kv_win.set_value("—", _TEXT_MUTED)
+                self._kv_upd.set_value("Daemon not running", _ORANGE)
+                return
+
+            from trackora.x11.tracker import X11WindowStateProvider
+            if not hasattr(self, "_x11_status_provider") or self._x11_status_provider is None:
+                self._x11_status_provider = X11WindowStateProvider()
+            res = self._x11_status_provider.get_window_state()
         else:
             res = read_window_state()
 
@@ -1126,7 +1148,7 @@ class SettingsPage(QWidget):
         now = time.time()
         last_mtime = 0
 
-        if sys.platform == "win32":
+        if sys.platform == "win32" or is_x11:
             seconds_ago = 0 if (res.state is not None) else 60
         else:
             if state_path.exists():
@@ -1139,7 +1161,7 @@ class SettingsPage(QWidget):
             self._kv_app.set_value("—", _TEXT_MUTED)
             self._kv_win.set_value("—", _TEXT_MUTED)
             
-            if sys.platform == "win32":
+            if sys.platform == "win32" or is_x11:
                 self._kv_upd.set_value(res.error or "No focused window", _ORANGE)
             else:
                 if seconds_ago > 86400:
