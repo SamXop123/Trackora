@@ -70,11 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         print("timeout must be positive", file=sys.stderr)
         return 2
 
-    state_path: Path | None = args.state_file
-    if state_path is None:
-        state_path = default_state_path()
-    else:
-        state_path = state_path.expanduser()
+    explicit_state_path = args.state_file.expanduser() if args.state_file is not None else None
+    state_path: Path = explicit_state_path or default_state_path()
 
     database_path: Path | None = args.database
     if database_path is None:
@@ -90,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, _handle_termination)
     signal.signal(signal.SIGTERM, _handle_termination)
 
-    provider = get_default_provider(state_path)
+    provider = get_default_provider(explicit_state_path)
 
     try:
         run_tracking_service(

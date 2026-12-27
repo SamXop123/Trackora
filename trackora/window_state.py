@@ -68,8 +68,15 @@ def get_default_provider(state_path: Path | None = None) -> WindowStateProvider:
             return WindowsNativeWindowStateProvider()
         except ImportError:
             return DummyWindowStateProvider()
-    else:
-        return JSONFileWindowStateProvider(state_path)
+    if state_path is None:
+        try:
+            from trackora.x11.session import is_x11_session
+            if is_x11_session():
+                from trackora.x11.tracker import X11WindowStateProvider
+                return X11WindowStateProvider()
+        except ImportError:
+            pass
+    return JSONFileWindowStateProvider(state_path)
 
 
 def load_window_state(path: Path | None = None) -> WindowState | None:
