@@ -47,6 +47,13 @@ def is_service_active() -> bool:
             return False
 
     try:
+        from trackora.x11.session import is_x11_service_active, is_x11_session
+        if is_x11_session():
+            return is_x11_service_active()
+    except Exception:
+        pass
+
+    try:
         res = subprocess.run(
             ["systemctl", "--user", "is-active", "--quiet", "trackora.service"],
             stdout=subprocess.DEVNULL,
@@ -87,6 +94,32 @@ def try_start_service() -> bool:
             time.sleep(0.2)
             if is_service_active():
                 return True
+    except Exception:
+        pass
+
+    # Fallback for X11 sessions without a running systemd user unit (e.g. non-systemd DE/container)
+    try:
+        from trackora.x11.session import is_x11_session
+        if is_x11_session():
+            from trackora.utils.paths import default_log_path
+            log_path = default_log_path()
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            if getattr(sys, "frozen", False):
+                cmd = [str(Path(sys.executable).parent / "trackora")]
+            else:
+                cmd = [sys.executable, "-m", "trackora"]
+            with log_path.open("a", encoding="utf-8") as log_file:
+                subprocess.Popen(
+                    cmd,
+                    stdout=log_file,
+                    stderr=log_file,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+            for _ in range(10):
+                time.sleep(0.2)
+                if is_service_active():
+                    return True
     except Exception:
         pass
     return False
@@ -394,17 +427,23 @@ def main(argv: list[str] | None = None) -> int:
                 app_font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
                 app.setFont(app_font)
 
-    # Ensure GNOME Shell extension is enabled (Linux only)
+    # Ensure GNOME Shell extension is enabled (GNOME Wayland Linux only)
     if sys.platform != "win32":
         try:
-            subprocess.run(
-                ["gnome-extensions", "enable", "trackora@trackora.dev"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
+            from trackora.x11.session import is_x11_session
+            skip_gnome_ext = is_x11_session()
         except Exception:
-            pass
+            skip_gnome_ext = False
+        if not skip_gnome_ext:
+            try:
+                subprocess.run(
+                    ["gnome-extensions", "enable", "trackora@trackora.dev"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            except Exception:
+                pass
 
     log_debug("Main entrypoint reached")
     # Verification: Verify background tracking service is running (auto-starting if not)
