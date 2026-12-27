@@ -1,0 +1,22 @@
+[Unit]
+Description=Trackora background tracking service
+Documentation=https://github.com/SamXop123/Trackora
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/trackora-daemon
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=3
+RestartPreventExitStatus=3
+TimeoutStopSec=10
+KillMode=process
+Environment=PYTHONUNBUFFERED=1
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+
+[Install]
+WantedBy=graphical-session.target

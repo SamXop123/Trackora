@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trackora Background Service
+Comment=Start Trackora activity tracking daemon on X11 login
+Exec=/bin/sh -c 'systemctl --user import-environment DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XAUTHORITY 2>/dev/null; systemctl --user start trackora.service 2>/dev/null || exec /usr/bin/trackora-daemon'
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+NotShowIn=GNOME;
