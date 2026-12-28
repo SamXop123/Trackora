@@ -11,15 +11,17 @@
 
 Trackora is an elegant, privacy-first productivity tool designed primarily for the modern Linux desktop (GNOME Wayland), and expanded to Windows 10/11. It runs silently in the background, logging application usage and window focus, and presents your data in a beautiful, analytical dashboard.
 
-[![License: Proprietary](https://img.shields.io/badge/License-Proprietary-ef5350.svg?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-informational?style=flat-square&color=5c6bc0)](https://github.com/SamXop123/Trackora)
-[![GNOME](https://img.shields.io/badge/GNOME-Extension-informational?style=flat-square&color=4db6ac)](https://extensions.gnome.org)
+**[Official Website & Interactive Browser Demo](https://trackora-tracker.vercel.app)** • **[Windows Setup](https://trackora-tracker.vercel.app/windows)** • **[Linux Guide](https://trackora-tracker.vercel.app/linux)** • **[FAQ](https://trackora-tracker.vercel.app/faq)**
+
+[![License: Source-Available](https://img.shields.io/badge/License-Source--Available-ef5350.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Fedora%20%7C%20Mint-informational?style=flat-square&color=5c6bc0)](https://trackora-tracker.vercel.app)
+[![GNOME](https://img.shields.io/badge/GNOME-Wayland%20Extension-informational?style=flat-square&color=4db6ac)](https://trackora-tracker.vercel.app/linux)
 [![Version](https://img.shields.io/badge/Version-v2.4.0-3b82f6.svg?style=flat-square)](https://github.com/SamXop123/Trackora/releases)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&color=66bb6a)](DEVELOPMENT.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&color=66bb6a)](docs/DEVELOPMENT.md)
 [![Stars](https://img.shields.io/github/stars/SamXop123/Trackora?style=flat-square&color=ffa726)](https://github.com/SamXop123/Trackora/stargazers)
 
 
-[**Quick Install**](#installation) • [**Architecture**](#architecture) • [**Features**](#features) • [**Screenshots**](#screenshots) • [**Developer Guide**](DEVELOPMENT.md)
+[**Official Site**](https://trackora-tracker.vercel.app) • [**Quick Install**](#installation) • [**Architecture**](#architecture) • [**Features**](#features) • [**Screenshots**](#screenshots) • [**Developer Guide**](docs/DEVELOPMENT.md)
 
 </div>
 
@@ -224,10 +226,9 @@ Everything is stored in a local SQLite database on your own filesystem. You can 
 ---
 
 
-### Planned Features (Roadmap)
-* **v2.1 (Goals & Targets)**: Set daily limits for specific apps or categories and track target completion.
-* **Productivity Scoring**: Rate application usage from productive to distracting to generate a daily score.
-* **Extended Export Formats**: PDF report generation and CSV exports.
+### Highlights in v2.4.0 & Upcoming
+- **Recent Shipped Highlights ([Full Changelog](docs/CHANGELOG.md))**: App Deep-Dive modal, Today/Yesterday Timeline toggle, Monthly Calendar view, ~3 ms O(N) epoch analytics, Linux Mint `.deb` X11 backend, 7-day rolling SQLite auto-backups, and JSON export/import.
+- **Upcoming**: Productivity scoring, category daily targets, and extended CSV/PDF report exports.
 
 
 ---
@@ -239,9 +240,9 @@ Trackora is actively developed and welcomes contributions of all kinds.
 
 - 🐛 **Found a bug?** [Open an issue](https://github.com/SamXop123/Trackora/issues)
 - 💡 **Have an idea?** [Start a discussion](https://github.com/SamXop123/Trackora/discussions)
-- 🔧 **Want to build?** Read [DEVELOPMENT.md](DEVELOPMENT.md) for architecture, setup, and contributor docs, then open a pull request
+- 🔧 **Want to build?** Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for architecture, setup, and contributor docs, then fork the repo and open a pull request (source-available under [LICENSE](LICENSE); forks are welcome for contributions, while rebranding or publishing modified standalone distributions is prohibited).
 
-If Trackora helped you understand your time a little better, **a star ⭐ means a lot.** It helps other Linux users find the project.
+If Trackora helped you understand your time a little better, **a star ⭐ means a lot.** It helps more Windows and Linux users discover Trackora Desktop!
 
 ---
 
@@ -249,7 +250,7 @@ If Trackora helped you understand your time a little better, **a star ⭐ means 
 
 <div align="center">
 
-Built for Linux users who want to understand their time.
+Built for Windows & Linux users who want to understand their time.
 
 
 *Stop guessing. Start knowing.*
