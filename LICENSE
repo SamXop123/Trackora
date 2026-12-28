@@ -47,7 +47,11 @@ you are strictly prohibited from:
      or proprietary notice contained in the Software.
 
   e) Publishing, mirroring, or hosting the source code on any public or
-     private repository without the Author's explicit consent.
+     private repository without the Author's explicit consent, EXCEPT for
+     standard public forks on GitHub created solely to inspect, test locally,
+     and submit Pull Requests back to the official SamXop123/Trackora
+     repository (provided no modified builds or rebranded products are
+     published or claimed as your own).
 
   f) Using the Software's name, branding, or assets to promote any product,
      project, or service not directly authorised by the Author.
