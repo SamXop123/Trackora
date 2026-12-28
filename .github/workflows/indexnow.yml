@@ -1,0 +1,29 @@
+name: Notify Bing IndexNow
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "landing/**"
+  workflow_dispatch:
+
+jobs:
+  indexnow:
+    name: Submit Sitemap URLs to IndexNow
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Wait for Vercel deployment propagation
+        run: sleep 45
+
+      - name: Submit URLs to Bing / IndexNow API
+        working-directory: landing
+        run: npm run indexnow
