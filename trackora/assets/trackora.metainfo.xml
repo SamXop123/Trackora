@@ -38,7 +38,9 @@
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">trackora.desktop</launchable>
-  <url type="homepage">https://github.com/SamXop123/Trackora</url>
+  <url type="homepage">https://trackora-tracker.vercel.app</url>
+  <url type="vcs-browser">https://github.com/SamXop123/Trackora</url>
+  <url type="faq">https://trackora-tracker.vercel.app/faq</url>
   <provides>
     <binary>trackora-gui</binary>
     <binary>trackora-daemon</binary>

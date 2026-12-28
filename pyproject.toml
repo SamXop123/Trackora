@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "trackora"
 version = "2.4.0"
-description = "Privacy-focused Linux activity tracker for GNOME Wayland"
+description = "Local-first, offline screen time & activity tracker for Windows and Linux (GNOME Wayland & X11)"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "Proprietary" }
@@ -24,8 +24,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/SamXop123/Trackora"
+Homepage = "https://trackora-tracker.vercel.app"
 Repository = "https://github.com/SamXop123/Trackora"
+Documentation = "https://trackora-tracker.vercel.app/faq"
+Changelog = "https://trackora-tracker.vercel.app/changelog"
 
 [project.scripts]
 trackora-gui = "trackora.gui.app:main"
