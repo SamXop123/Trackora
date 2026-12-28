@@ -1,17 +1,20 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { MouseEvent, useEffect, useRef, useState } from "react";
 
 const LINKS = [
-  { href: "#capture", label: "How it works", sections: ["capture", "replay"] },
-  { href: "#patterns", label: "Product", sections: ["patterns"] },
-  { href: "#privacy", label: "Privacy", sections: ["privacy"] },
-  { href: "#inside-trackora", label: "Architecture", sections: ["inside-trackora"] },
+  { href: "/windows", label: "Windows" },
+  { href: "/linux", label: "Linux" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/compare", label: "Compare" },
+  { href: "/faq", label: "FAQ" },
 ];
 
 function Mark() {
-  return <Image className="topbar__logo" src="/trackora_logo.png" alt="" width={24} height={24} priority />;
+  return <Image className="topbar__logo" src="/trackora_logo_sm.png" alt="Trackora Desktop logo" width={24} height={24} priority />;
 }
 
 function DownloadGlyph() {
@@ -31,50 +34,28 @@ function GitHubGlyph() {
 }
 
 export default function SiteHeader() {
-  const [activeHref, setActiveHref] = useState("");
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const firstLinkRef = useRef<HTMLAnchorElement>(null);
-  const hashTimer = useRef<number | null>(null);
-
-  useEffect(() => () => {
-    if (hashTimer.current !== null) window.clearTimeout(hashTimer.current);
-  }, []);
 
   useEffect(() => {
-    const sectionToHref = new Map<string, string>([["observatory-hero", ""]]);
-    LINKS.forEach((link) => link.sections.forEach((section) => sectionToHref.set(section, link.href)));
-    sectionToHref.set("download", "#download");
-    const sections = [...sectionToHref.keys()]
-      .map((id) => document.getElementById(id))
-      .filter((section): section is HTMLElement => Boolean(section));
-
     let frame = 0;
     const updateHeader = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         const nextScrolled = window.scrollY > 28;
-        setScrolled((current) => current === nextScrolled ? current : nextScrolled);
-
-        const probe = window.scrollY + window.innerHeight * 0.42;
-        let currentHref = "";
-        for (const section of sections) {
-          if (section.offsetTop <= probe) currentHref = sectionToHref.get(section.id) ?? "";
-          else break;
-        }
-        setActiveHref((current) => current === currentHref ? current : currentHref);
+        setScrolled((current) => (current === nextScrolled ? current : nextScrolled));
       });
     };
 
     updateHeader();
     window.addEventListener("scroll", updateHeader, { passive: true });
-    window.addEventListener("resize", updateHeader);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", updateHeader);
-      window.removeEventListener("resize", updateHeader);
     };
   }, []);
 
@@ -95,78 +76,68 @@ export default function SiteHeader() {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (open) requestAnimationFrame(() => firstLinkRef.current?.focus());
-  }, [open]);
-
-  const navigate = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
-    const target = document.querySelector<HTMLElement>(href);
+  const scrollOnHome = (event: MouseEvent<HTMLAnchorElement>, selector: string) => {
+    if (!isHome) return;
+    const target = document.querySelector<HTMLElement>(selector);
     if (!target) return;
     event.preventDefault();
-    if (hashTimer.current !== null) window.clearTimeout(hashTimer.current);
-
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const headerOffset = document.querySelector<HTMLElement>(".site-header")?.offsetHeight ?? 0;
-    const top = target.offsetTop - headerOffset;
-    window.scrollTo({ top, behavior: reducedMotion ? "auto" : "smooth" });
-    setActiveHref(href === "#observatory-hero" ? "" : href);
-
-    const commitHash = () => {
-      if (window.location.hash !== href) window.history.pushState(null, "", href);
-      hashTimer.current = null;
-    };
-    if (reducedMotion) commitHash();
-    else hashTimer.current = window.setTimeout(commitHash, 900);
-
-    if (open) {
-      setOpen(false);
-      requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
-    }
+    window.scrollTo({ top: target.offsetTop - headerOffset, behavior: reducedMotion ? "auto" : "smooth" });
+    setOpen(false);
   };
 
   return (
     <>
       <header className={`site-header topbar ${scrolled ? "is-scrolled" : ""} ${open ? "is-open" : ""}`}>
-        <a className="topbar__brand" href="#observatory-hero" aria-label="Trackora home" onClick={(event) => navigate(event, "#observatory-hero")}>
+        <Link
+          className="topbar__brand"
+          href={isHome ? "#observatory-hero" : "/"}
+          aria-label="Trackora Desktop home"
+          onClick={(event) => {
+            if (isHome) scrollOnHome(event, "#observatory-hero");
+            else setOpen(false);
+          }}
+        >
           <Mark />
           <span>Trackora</span>
-        </a>
+        </Link>
         <nav id="site-navigation" className={`topbar__nav ${open ? "is-open" : ""}`} aria-label="Main navigation">
-          {LINKS.map((link, index) => (
-            <a
-              key={link.href}
-              ref={index === 0 ? firstLinkRef : undefined}
-              className="topbar__link"
-              href={link.href}
-              aria-current={activeHref === link.href ? "location" : undefined}
-              onClick={(event) => navigate(event, link.href)}
-            >
-              {link.label}
-            </a>
-          ))}
-          <a
+          {LINKS.map((link) => {
+            const active = pathname === link.href || (link.href === "/compare" && pathname.startsWith("/compare"));
+            return (
+              <Link
+                key={link.href}
+                className="topbar__link"
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setOpen(false)}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+          <Link
             className="topbar__link topbar__link--menu-only"
-            href="#download"
-            aria-current={activeHref === "#download" ? "location" : undefined}
-            onClick={(event) => navigate(event, "#download")}
+            href={isHome ? "#download" : "/#download"}
+            onClick={(event) => scrollOnHome(event, "#download")}
           >
             Download
-          </a>
+          </Link>
         </nav>
         <div className="topbar__actions">
-          <a className="topbar__ghost" href="https://github.com/SamXop123/Trackora" rel="noopener" aria-label="Trackora on GitHub">
+          <a className="topbar__ghost" href="https://github.com/SamXop123/Trackora" rel="noopener">
             <GitHubGlyph />
             <span>GitHub</span>
           </a>
-          <a
-            className={`btn btn--primary btn--sm ${activeHref === "#download" ? "is-active" : ""}`}
-            href="#download"
-            aria-current={activeHref === "#download" ? "location" : undefined}
-            onClick={(event) => navigate(event, "#download")}
+          <Link
+            className="btn btn--primary btn--sm"
+            href={isHome ? "#download" : "/#download"}
+            onClick={(event) => scrollOnHome(event, "#download")}
           >
             <span>Download</span>
             <DownloadGlyph />
-          </a>
+          </Link>
           <button
             ref={toggleRef}
             type="button"
