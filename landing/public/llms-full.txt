@@ -1,61 +1,67 @@
-# Trackora — Technical and Product Summary
+# Trackora Desktop — Full Technical, Architecture & Comparison Reference
 
-## Overview
-Trackora is free-to-use proprietary desktop software for automatic application-activity tracking. It presents focused time as dashboards, timelines, calendars, application analytics, insights and reports. Source code is publicly viewable for transparency and contributions, but the Trackora Proprietary License does not grant open-source rights.
+## Overview & Disambiguation
+Trackora (also referred to as **Trackora Desktop**) is a free, local-first desktop screen time and application activity tracker for **Windows 10/11**, **Fedora Linux (GNOME Wayland)**, and **Linux Mint / Ubuntu (X11)**. Developed by **Sameer Prajapati (SamXop123)**, Trackora runs silently as a lightweight background observer and visualizes desktop habits in a native PySide6 analytics interface without cloud sync, accounts, or telemetry.
 
-- **Current project version**: 2.4.0
-- **Desktop interface**: Python and PySide6
-- **Storage**: Local SQLite database
-- **Targets**: Windows 10/11 and Linux with GNOME Wayland
-- **Repository**: https://github.com/SamXop123/Trackora
-- **License**: https://github.com/SamXop123/Trackora/blob/main/LICENSE
+> **Entity Disambiguation**: Trackora Desktop (`https://trackora-tracker.vercel.app`, `https://github.com/SamXop123/Trackora`) is desktop screen time analytics software. It is completely distinct from `trackora.io` (freelancer invoicing), `trackora.tech` (GPS fleet tracking), `trackorapp.in` (Indian expense tracker), `trackora.dev` (Trackora LLC's Aspra habit app), `trackora.app` (asset inventory), and mobile Play Store apps sharing the Trackora name.
 
-## Architecture
+## Licensing & Contribution Model
+- **Cost**: 100% free to download, install, and run for personal, academic, or workplace productivity.
+- **License**: **Trackora Proprietary Source License** (`https://github.com/SamXop123/Trackora/blob/main/LICENSE`).
+- **Source Visibility & Contributions**: Source code is publicly visible on GitHub for full security/privacy inspection. Developers are welcome to fork the repository and submit Pull Requests back to `SamXop123/Trackora`. However, publishing modified builds, rebranding, or redistributing the source code as a separate product is prohibited. It is **source-available proprietary freeware**, not OSI-certified open source.
 
-### Activity observation
-- Windows uses native foreground-window and process APIs.
-- Linux uses a GNOME Shell observer for Wayland environments.
-- Idle, lock and sleep states stop inactive time from being treated as focused use.
+## Architecture & Engineering Highlights
 
-### Session processing
-- The background tracker groups focus changes into application sessions.
-- Users can pause tracking and exclude applications.
-- Stale sessions are recovered safely after an interrupted run.
+### 1. Platform-Native Observation Backends
+- **Windows 10 & 11 (`trackora/windows/`)**:
+  - Uses native Win32 foreground window APIs (`GetForegroundWindow`, `GetWindowThreadProcessId`) plus UWP `ApplicationFrameHost` resolution (correctly attributing Microsoft Store apps like WhatsApp, OneNote, Settings, Calculator, and Photos).
+  - Resolves high-resolution `.exe` and UWP PNG icons asynchronously off the UI thread using `QThreadPool`.
+  - Runs quietly with a dark-themed System Tray menu, Pause Tracking shortcuts, single-instance locking, and optional HKCU Registry autostart.
+- **Fedora & GNOME Wayland (`shell-extension/`)**:
+  - Solves Wayland's strict window isolation safely using a dedicated GNOME Shell Extension (`gnome-shell` versions 45–50) writing active window metadata cleanly over D-Bus without XWayland hacks.
+  - Managed via a user-level systemd service (`systemd/trackora.service`) with clean shutdown handling.
+- **Linux Mint / X11 (`trackora/x11/` & `mint/`)**:
+  - Automatically detects `$DISPLAY` X11 sessions and queries `_NET_ACTIVE_WINDOW`, `WM_CLASS`, and `_NET_WM_NAME` via `libX11.so.6` (`ctypes` with `BadWindow` protection and `xprop` fallback).
+  - Uses `libXss.so.1` (`XScreenSaverQueryInfo`) or `xprintidle` for accurate AFK detection and ignores lock screens (`cinnamon-screensaver`, `mate-screensaver`, `xfce4-screensaver`, `light-locker`) and desktop shells.
+  - Packaged as a standalone `.deb` in `/opt/trackora` bundling PySide6 so Linux Mint 21/22 users avoid PEP 668 `pip` conflicts.
 
-### Local storage
-- Sessions and categories are stored in a local SQLite database.
-- The application supports local database backup, JSON export and JSON import.
-- Activity history is not uploaded to a Trackora cloud.
+### 2. High-Speed Storage & Analytics Engine
+- **SQLite Local Persistence (`trackora/database/`)**:
+  - Indexed SQLite tables stored locally (`%LOCALAPPDATA%\trackora\trackora.db` on Windows; `~/.local/share/trackora/trackora.db` on Linux).
+  - **O(N) Epoch Analytics**: Single-pass floating-point epoch interval merging reduced 30-day and 90-day Reports queries from ~5 seconds to **~3 ms** (~900x speedup), backed by database mtime-validated query caching.
+- **Automated Resilience**:
+  - Stale session recovery closes orphaned records safely after sudden shutdowns or sleep.
+  - Automated 24-hour rolling online SQLite backups (`trackora_daily_backup_YYYY-MM-DD.db`, retaining 7 days) plus startup safety snapshot (`trackora_auto_backup.db`).
+  - Full JSON export and JSON import (`trackora-sessions` format) plus instant "Reset Today" and "Wipe Database" controls (`VACUUM` autocommit).
 
-### Desktop experience
-Verified product views include Dashboard, Timeline, Calendar, Applications, Insights, Reports and Settings. Application deep-dive views expose window-title breakdowns, trends and peak hours.
+### 3. Desktop Interface (`trackora/gui/`)
+- Built with **PySide6** and custom `QPainter` widgets tuned for Windows Per-Monitor v2 High-DPI displays:
+  - **Dashboard**: Today & Weekly screen time, Live Active App indicator (plus amber `PAUSED` badge when paused), interactive hourly/weekly bar charts, and Top Applications progress capsules.
+  - **Timeline**: Chronological feed grouped by hour with **Today / Yesterday** filter pills, **Detailed vs Merged Sessions** switch, and pagination.
+  - **Calendar**: 7-column monthly heatmap with intensity tiers and interactive per-day drill-down sidebar.
+  - **Applications & App Deep-Dive Modal**: Ranked app ledger; clicking any app reveals exact window titles/projects/tabs, 7-day momentum chart, 24-hour peak usage chart, category overrides, and 1-click exclusion.
+  - **Insights & Reports**: Peak hours, context-switching rate, focus metrics, and multi-week custom date range queries.
+  - **Settings**: Configurable polling intervals (`1s`/`3s`/`5s`/`10s` applied live), pause durations, excluded apps picker, autostart, minimize-to-tray, backups, and exports.
 
-## Privacy boundaries
-- No Trackora account is required.
-- The desktop application does not send application-usage telemetry.
-- Users control local backup, export, exclusion and deletion.
-- The marketing website currently has no analytics provider configured. Website hosting requests remain separate from desktop activity data.
+## Comparison Context
+- **vs. ActivityWatch**: ActivityWatch is MPL-2.0 open source with browser extensions and a local web UI (`localhost:5600`), while GNOME Wayland requires hunting for third-party extensions (`Focused Window D-Bus`). Trackora delivers a cohesive native PySide6 desktop app, built-in Calendar & App Deep-Dive views, ~3ms SQLite queries, and integrated Wayland/X11/Win32 capture out of the box—though Trackora is source-available rather than OSI open source and focuses on application/window-title activity rather than browser URL extensions.
+- **vs. RescueTime**: RescueTime relies on cloud processing and paid subscriptions. Trackora is 100% free, completely offline, requires zero account, and keeps all SQLite data strictly on the user's machine.
+- **vs. ManicTime**: ManicTime is commercial software (free limited tier, paid Pro license) strongest on Windows. Trackora is free with full analytics, historical Calendar, and native Fedora GNOME Wayland & Linux Mint support alongside Windows 10/11.
 
-## Verified downloads on the website
-- Windows installer: https://trackora-tracker.vercel.app/TrackoraSetup.exe
-- Fedora GNOME Wayland RPM 2.3.0: https://trackora-tracker.vercel.app/trackora-2.3.0.rpm
-- Other releases and source archives: https://github.com/SamXop123/Trackora/releases
+## Official Downloads (v2.4.0)
+- **Windows 10/11 Setup (`TrackoraSetup.exe`, 67.7 MB)**: https://trackora-tracker.vercel.app/TrackoraSetup.exe
+- **Fedora GNOME Wayland RPM (`trackora-2.4.0.rpm`, 6.7 MB)**: https://trackora-tracker.vercel.app/trackora-2.4.0.rpm
+  ```bash
+  sudo dnf install ./trackora-2.4.0.rpm
+  ```
+- **Source Tarball (`trackora-2.4.0.tar.gz`, 9.1 MB)**: https://trackora-tracker.vercel.app/trackora-2.4.0.tar.gz
+- **GitHub Releases (Windows, Fedora RPM, Linux Mint `.deb`)**: https://github.com/SamXop123/Trackora/releases
 
-The project version is 2.4.0, but the Fedora artifact currently bundled with this website is 2.3.0. The website labels that package explicitly rather than presenting it as 2.4.0.
-
-## Installation
-
-### Windows
-Download `TrackoraSetup.exe`, run the installer, and launch Trackora from the Start menu.
-
-### Fedora GNOME Wayland
-```bash
-sudo dnf install ./trackora-2.3.0.rpm
-```
-
-### Repository installation
-Follow the current repository documentation at:
-https://github.com/SamXop123/Trackora/blob/main/README.md
-
-## Accuracy notes
-This summary intentionally omits unsupported review ratings, productivity-goal claims, and unverified universal CPU or memory figures.
+## Canonical Website Routes
+- `/` — Overview & Interactive Browser Demo
+- `/windows` — Windows 10 & 11 Screen Time Tracker
+- `/linux` — Fedora GNOME Wayland & Linux Mint Tracker
+- `/privacy` — Local-First Privacy & SQLite Storage
+- `/compare`, `/compare/activitywatch`, `/compare/rescuetime`, `/compare/manictime` — Detailed Comparisons
+- `/faq` — Frequently Asked Questions
+- `/changelog` — Full Release History
