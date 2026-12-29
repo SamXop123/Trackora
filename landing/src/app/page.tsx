@@ -223,7 +223,6 @@ export default function Home() {
           <nav className="dl-links" aria-label="More resources" data-reveal>
             <a href="https://github.com/SamXop123/Trackora" rel="noopener">GitHub repository <ArrowIcon /></a>
             <a href="https://github.com/SamXop123/Trackora/blob/main/README.md" rel="noopener">Installation guide <ArrowIcon /></a>
-            <a href="/llms-full.txt">Technical product notes <ArrowIcon /></a>
           </nav>
         </div>
       </section>

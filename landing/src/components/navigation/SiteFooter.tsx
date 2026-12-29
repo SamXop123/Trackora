@@ -42,7 +42,6 @@ export default function SiteFooter() {
               <li><Link href="/changelog">Release Changelog</Link></li>
               <li><a href={REPO_URL} rel="noopener">GitHub Repository</a></li>
               <li><a href={RELEASES_URL} rel="noopener">Releases &amp; .deb / .rpm</a></li>
-              <li><a href="/llms.txt">llms.txt</a></li>
               <li><a href={LICENSE_URL} rel="noopener">Proprietary Source License</a></li>
             </ul>
           </div>
