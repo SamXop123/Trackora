@@ -319,17 +319,11 @@ class DashboardRepository:
         ]
 
         # Hourly activity (24 buckets)
-        hourly_seconds = [0] * 24
-        for hour in range(24):
-            b_start_dt = datetime.combine(today_local, time(hour=hour), tzinfo=tz)
-            b_end_dt = b_start_dt + timedelta(hours=1)
-            bs_epoch = b_start_dt.timestamp()
-            be_epoch = b_end_dt.timestamp()
-            h_intervals = []
-            for _, _, s_epoch, e_epoch in parsed_today:
-                if e_epoch > bs_epoch and s_epoch < be_epoch:
-                    h_intervals.append((max(s_epoch, bs_epoch), min(e_epoch, be_epoch)))
-            hourly_seconds[hour] = _merge_float_intervals(h_intervals)
+        hourly_seconds = self._build_hourly_activity(
+            [(s_epoch, e_epoch) for _, _, s_epoch, e_epoch in parsed_today],
+            today_local,
+            tz,
+        )
 
         active_app = self._active_app_status(active_row, now)
         total_seconds = _merge_float_intervals(today_intervals_flat)
@@ -748,6 +742,27 @@ class DashboardRepository:
             day_end_local.astimezone(now_utc().tzinfo),
         )
 
+    def _build_hourly_activity(
+        self,
+        intervals: list[tuple[float, float]],
+        target_date: date,
+        tzinfo: Any,
+    ) -> list[int]:
+        """Compute merged wall-clock active seconds across all 24 local hours."""
+        hourly_seconds = [0] * 24
+        for hour in range(24):
+            b_start_dt = datetime.combine(target_date, time(hour=hour), tzinfo=tzinfo)
+            b_end_dt = b_start_dt + timedelta(hours=1)
+            bs_epoch = b_start_dt.timestamp()
+            be_epoch = b_end_dt.timestamp()
+            h_intervals = [
+                (max(s_epoch, bs_epoch), min(e_epoch, be_epoch))
+                for s_epoch, e_epoch in intervals
+                if e_epoch > bs_epoch and s_epoch < be_epoch
+            ]
+            hourly_seconds[hour] = _merge_float_intervals(h_intervals)
+        return hourly_seconds
+
     def _to_sql_timestamp(self, value: datetime) -> str:
         return value.astimezone(now_utc().tzinfo).isoformat().replace("+00:00", "Z")
 
@@ -806,7 +821,13 @@ class DashboardRepository:
             return None
 
         tz = timezone.utc
+        local_tz = local_now.tzinfo
         sessions: list[TimelineSession] = []
+        subsecond_sessions: list[TimelineSession] = []
+        apps_with_whole_seconds: set[str] = set()
+        today_intervals_flat: list[tuple[float, float]] = []
+        today_intervals_by_app: dict[str, list[tuple[float, float]]] = {}
+
         for row in today_rows:
             parsed = _parse_row_epoch(row, now_epoch)
             if not parsed:
@@ -816,55 +837,92 @@ class DashboardRepository:
                 continue
             cs_epoch = max(s_epoch, day_start_epoch)
             ce_epoch = min(e_epoch, day_end_epoch)
-            dur = int(ce_epoch - cs_epoch)
-            if dur <= 0:
+            if ce_epoch <= cs_epoch:
                 continue
-            sessions.append(TimelineSession(
+
+            today_intervals_flat.append((cs_epoch, ce_epoch))
+            today_intervals_by_app.setdefault(app_name, []).append((cs_epoch, ce_epoch))
+
+            dur = int(ce_epoch - cs_epoch)
+            ts = TimelineSession(
                 app_name=app_name,
                 window_title=win_title,
                 start_time=datetime.fromtimestamp(cs_epoch, tz),
                 end_time=datetime.fromtimestamp(ce_epoch, tz),
                 duration_seconds=dur,
-            ))
+            )
+            if dur > 0:
+                sessions.append(ts)
+                apps_with_whole_seconds.add(app_name)
+            else:
+                subsecond_sessions.append(ts)
 
-        if not sessions:
+        total_duration_today = _merge_float_intervals(today_intervals_flat)
+        if total_duration_today <= 0:
             return None
+
+        app_durations = {
+            name: dur
+            for name, intervals in today_intervals_by_app.items()
+            if (dur := _merge_float_intervals(intervals)) >= self._MIN_MEANINGFUL_APP_SECONDS
+        }
+        if not app_durations:
+            return None
+
+        subsecond_only = [
+            s
+            for s in subsecond_sessions
+            if s.app_name in app_durations and s.app_name not in apps_with_whole_seconds
+        ]
+        if subsecond_only:
+            sessions = sorted(
+                sessions + subsecond_only,
+                key=lambda s: (s.start_time, s.end_time),
+            )
 
         grouped_sessions = merge_consecutive_sessions(sessions)
         if not grouped_sessions:
             return None
 
         total_sessions_today = len(grouped_sessions)
-        avg_session_length_seconds = int(sum(s.duration_seconds for s in grouped_sessions) / len(grouped_sessions))
+        avg_session_length_seconds = total_duration_today // total_sessions_today
 
-        app_durations: dict[str, int] = {}
-        for s in grouped_sessions:
-            app_durations[s.app_name] = app_durations.get(s.app_name, 0) + s.duration_seconds
+        sorted_app_durations = sorted(
+            app_durations.items(),
+            key=lambda item: (-item[1], item[0].lower()),
+        )
+        most_used_app_name, most_used_app_duration = sorted_app_durations[0]
+        most_used_app_percentage = min(
+            100,
+            int((most_used_app_duration / total_duration_today) * 100),
+        )
 
-        total_duration_today = sum(app_durations.values())
-        most_used_app_name = max(app_durations, key=lambda k: app_durations[k]) if app_durations else ""
-        most_used_app_duration = app_durations[most_used_app_name] if most_used_app_name else 0
-        most_used_app_percentage = int((most_used_app_duration / total_duration_today) * 100) if total_duration_today > 0 else 0
-
-        # Hourly activity
-        hourly_activity = [0] * 24
-        for s in sessions:
-            local_start = s.start_time.astimezone()
-            local_end = s.end_time.astimezone()
-            curr = local_start
-            while curr < local_end:
-                next_hour = (curr + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
-                chunk_end = min(local_end, next_hour)
-                bucket_idx = curr.hour
-                hourly_activity[bucket_idx] += int((chunk_end - curr).total_seconds())
-                curr = chunk_end
+        hourly_activity = self._build_hourly_activity(
+            today_intervals_flat,
+            today_local,
+            local_tz,
+        )
 
         peak_hour_start = hourly_activity.index(max(hourly_activity)) if any(hourly_activity) else 0
         peak_hour_duration = hourly_activity[peak_hour_start]
 
-        longest_s = max(grouped_sessions, key=lambda s: s.duration_seconds)
-        longest_session_app = longest_s.app_name
-        longest_session_duration = longest_s.duration_seconds
+        def _merged_group_duration(group_session: TimelineSession) -> int:
+            gs_start = group_session.start_time.timestamp()
+            gs_end = group_session.end_time.timestamp()
+            ivs = [
+                (max(s, gs_start), min(e, gs_end))
+                for s, e in today_intervals_by_app.get(group_session.app_name, ())
+                if e > gs_start and s < gs_end
+            ]
+            return _merge_float_intervals(ivs) if ivs else group_session.duration_seconds
+
+        longest_session_app = grouped_sessions[0].app_name
+        longest_session_duration = -1
+        for gs in grouped_sessions:
+            dur = _merged_group_duration(gs)
+            if dur > longest_session_duration:
+                longest_session_duration = dur
+                longest_session_app = gs.app_name
 
         yesterday_sessions: list[TimelineSession] = []
         for row in yesterday_rows:
@@ -893,8 +951,7 @@ class DashboardRepository:
 
         usage_distribution = [
             AppUsageSummary(app_name=name, duration_seconds=dur)
-            for name, dur in sorted(app_durations.items(), key=lambda x: -x[1])
-            if dur >= self._MIN_MEANINGFUL_APP_SECONDS
+            for name, dur in sorted_app_durations
         ]
 
         total_active_hours = round(total_duration_today / 3600.0, 1)
@@ -908,10 +965,11 @@ class DashboardRepository:
             cat = _get_app_category(name)
             category_durations[cat] += dur
 
+        total_category_duration = sum(category_durations.values()) or 1
         category_breakdown = []
         for cat, dur in category_durations.items():
             if dur > 0:
-                pct = int((dur / total_duration_today) * 100) if total_duration_today > 0 else 0
+                pct = int((dur / total_category_duration) * 100)
                 category_breakdown.append((cat, dur, pct))
         category_breakdown.sort(key=lambda x: -x[1])
 
