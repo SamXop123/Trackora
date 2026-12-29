@@ -47,7 +47,7 @@ else
 fi
 
 # Define other target paths
-EXT_UUID="trackora@trackora.dev"
+EXT_UUID="trackora@samxop123.github.io"
 TARGET_EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
 TARGET_SERVICE_FILE="${HOME}/.config/systemd/user/trackora.service"
 DATA_DIR="${HOME}/.local/share/trackora"
