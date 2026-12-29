@@ -137,7 +137,7 @@ const jsonLd = {
       url: siteUrl,
       mainEntityOfPage: siteUrl,
       downloadUrl: [
-        `${siteUrl}/TrackoraSetup.exe`,
+        "https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe",
         `${siteUrl}/trackora-2.4.0.rpm`,
         `${siteUrl}/trackora-2.4.0.tar.gz`,
         "https://github.com/SamXop123/Trackora/releases",

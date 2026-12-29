@@ -23,7 +23,7 @@ export default function WindowsPage() {
     name: "How to track screen time offline on Windows 11 with Trackora Desktop",
     description: "Install TrackoraSetup.exe to automatically record app usage and timelines locally on Windows 10 or 11.",
     step: [
-      { "@type": "HowToStep", name: "Download TrackoraSetup.exe", text: "Download the Windows 64-bit installer (v2.4.0, 67.7 MB) from Trackora Desktop or GitHub Releases." },
+      { "@type": "HowToStep", name: "Download TrackoraSetup.exe", text: "Download the Windows 64-bit installer (v2.4.0, ~51 MB) from Trackora Desktop or GitHub Releases." },
       { "@type": "HowToStep", name: "Run the Windows installer", text: "Launch TrackoraSetup.exe; existing tracking history in %LOCALAPPDATA%\\trackora is preserved automatically across updates." },
       { "@type": "HowToStep", name: "Review Dashboard, Timeline & Calendar", text: "Trackora runs quietly in the Windows system tray and populates daily screen time, Today/Yesterday timelines, and App Deep-Dive insights." },
     ],

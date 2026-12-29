@@ -240,8 +240,8 @@ export default function DownloadView() {
 
           {/* Windows Download Button */}
           <motion.a
-            href="/TrackoraSetup.exe"
-            download
+            href="https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe"
+            rel="noopener"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             style={{

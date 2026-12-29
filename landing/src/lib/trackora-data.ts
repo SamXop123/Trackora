@@ -1,6 +1,8 @@
 export const SITE_URL = "https://trackora-tracker.vercel.app";
 export const REPO_URL = "https://github.com/SamXop123/Trackora";
 export const RELEASES_URL = "https://github.com/SamXop123/Trackora/releases";
+export const LATEST_WINDOWS_SETUP_URL =
+  "https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe";
 export const LICENSE_URL = "https://github.com/SamXop123/Trackora/blob/main/LICENSE";
 export const AUTHOR_URL = "https://samxop123.xyz";
 

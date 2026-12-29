@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
     formats: ["image/webp"],
     qualities: [75, 95],
   },
+  async redirects() {
+    return [
+      {
+        source: "/TrackoraSetup.exe",
+        destination: "https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

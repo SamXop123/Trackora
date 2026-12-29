@@ -49,7 +49,7 @@ Trackora (also referred to as **Trackora Desktop**) is a free, local-first deskt
 - **vs. ManicTime**: ManicTime is commercial software (free limited tier, paid Pro license) strongest on Windows. Trackora is free with full analytics, historical Calendar, and native Fedora GNOME Wayland & Linux Mint support alongside Windows 10/11.
 
 ## Official Downloads (v2.4.0)
-- **Windows 10/11 Setup (`TrackoraSetup.exe`, 67.7 MB)**: https://trackora-tracker.vercel.app/TrackoraSetup.exe
+- **Windows 10/11 Setup (`TrackoraSetup.exe`, ~51 MB)**: https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe
 - **Fedora GNOME Wayland RPM (`trackora-2.4.0.rpm`, 6.7 MB)**: https://trackora-tracker.vercel.app/trackora-2.4.0.rpm
   ```bash
   sudo dnf install ./trackora-2.4.0.rpm

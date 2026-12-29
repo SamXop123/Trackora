@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import { PointerEvent, useEffect, useRef } from "react";
+import { LATEST_WINDOWS_SETUP_URL } from "@/lib/trackora-data";
 
 function WindowsIcon() {
   return (
@@ -109,7 +110,7 @@ export default function Hero() {
             timeline you can read at a glance. No timers, no account. Everything stays on your computer.
           </p>
           <div className="hero__actions">
-            <a className="btn btn--primary" href="/TrackoraSetup.exe" download>
+            <a className="btn btn--primary" href={LATEST_WINDOWS_SETUP_URL} rel="noopener">
               <WindowsIcon />
               <span>Download for Windows</span>
               <ArrowDown />

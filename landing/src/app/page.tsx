@@ -6,6 +6,7 @@ import CaptureDemo from "@/components/story/CaptureDemo";
 import DayTimeline from "@/components/story/DayTimeline";
 import TrackoraDemo from "@/components/demo/TrackoraDemo";
 import SiteHeader from "@/components/navigation/SiteHeader";
+import { LATEST_WINDOWS_SETUP_URL } from "@/lib/trackora-data";
 
 function TrackoraMark({ compact = false }: { compact?: boolean }) {
   return (
@@ -187,10 +188,10 @@ export default function Home() {
               <dl className="dl-specs">
                 <div><dt>Version</dt><dd>2.4.0</dd></div>
                 <div><dt>Package</dt><dd>.exe setup</dd></div>
-                <div><dt>Size</dt><dd>67.7 MB</dd></div>
+                <div><dt>Size</dt><dd>~51 MB</dd></div>
               </dl>
               <div className="dl-card__actions">
-                <a className="btn btn--primary btn--block" href="/TrackoraSetup.exe" download>
+                <a className="btn btn--primary btn--block" href={LATEST_WINDOWS_SETUP_URL} rel="noopener">
                   <span>Download for Windows</span>
                   <svg className="btn__trail" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9M4.5 8.5 8 12l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </a>

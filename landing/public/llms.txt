@@ -39,7 +39,7 @@
 - [Full Technical Reference](https://trackora-tracker.vercel.app/llms-full.txt)
 
 ## Official Downloads (v2.4.0)
-- **Windows Installer (`TrackoraSetup.exe`, 67.7 MB)**: https://trackora-tracker.vercel.app/TrackoraSetup.exe
+- **Windows Installer (`TrackoraSetup.exe`, ~51 MB)**: https://github.com/SamXop123/Trackora/releases/latest/download/TrackoraSetup.exe
 - **Fedora GNOME Wayland RPM (`trackora-2.4.0.rpm`, 6.7 MB)**: https://trackora-tracker.vercel.app/trackora-2.4.0.rpm
 - **Source Tarball (`trackora-2.4.0.tar.gz`, 9.1 MB)**: https://trackora-tracker.vercel.app/trackora-2.4.0.tar.gz
 - **All GitHub Releases (incl. Linux Mint `.deb`)**: https://github.com/SamXop123/Trackora/releases

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import SiteHeader from "@/components/navigation/SiteHeader";
 import SiteFooter from "@/components/navigation/SiteFooter";
-import { RELEASES_URL, SITE_URL } from "@/lib/trackora-data";
+import { LATEST_WINDOWS_SETUP_URL, RELEASES_URL, SITE_URL } from "@/lib/trackora-data";
 
 type Crumb = {
   label: string;
@@ -60,7 +60,7 @@ export default function SubpageShell({
           <h1>{title}</h1>
           <p className="seo-hero__lede">{description}</p>
           <div className="seo-hero__actions">
-            <a className="btn btn--primary" href="/TrackoraSetup.exe" download>
+            <a className="btn btn--primary" href={LATEST_WINDOWS_SETUP_URL} rel="noopener">
               Download Windows (.exe)
             </a>
             <a className="btn btn--secondary" href="/trackora-2.4.0.rpm" download>
