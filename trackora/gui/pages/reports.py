@@ -850,7 +850,9 @@ class ReportsPage(QWidget):
         if not self._last_data: return
         path, _ = QFileDialog.getSaveFileName(self, "Export CSV", "trackora_report.csv", "CSV (*.csv)")
         if not path: return
-        with open(path, "w", newline="") as f:
+        # utf-8-sig: app names can hold emoji/CJK/Cyrillic, which crash a
+        # Windows cp1252 locale; the BOM lets Excel detect UTF-8 (#38).
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
             rng_header = f"Custom Range ({self._start_date_edit.date().toString('yyyy-MM-dd')} to {self._end_date_edit.date().toString('yyyy-MM-dd')})" if self._active_range == "Custom Range" else self._active_range
             w.writerow([f"Trackora Telemetry Report - {rng_header}"])
@@ -876,4 +878,5 @@ class ReportsPage(QWidget):
                       for d in self._last_data.daily_usage],
             "categories": [{"name":c,"seconds":d,"pct":p}
                            for c,d,p in self._last_data.category_breakdown]}
-        with open(path, "w") as f: json.dump(obj, f, indent=2)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=2, ensure_ascii=False)
