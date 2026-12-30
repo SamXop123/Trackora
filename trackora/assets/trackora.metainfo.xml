@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>dev.trackora.Trackora</id>
+  <id>io.github.samxop123.Trackora</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-proprietary=https://github.com/SamXop123/Trackora/blob/main/LICENSE</project_license>
   <name>Trackora</name>
   <summary>Privacy-focused activity and screen time tracker for GNOME Wayland</summary>
-  <developer id="dev.trackora">
+  <developer id="io.github.samxop123">
     <name>SamXop123</name>
   </developer>
   <description>
@@ -47,6 +47,17 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="2.5.0" date="2026-12-29">
+      <description>
+        <p>Adds curated Dark Themes, Distraction Timers &amp; Alerts, Linux Mint / X11 support, and updates extension/AppStream IDs for store distribution.</p>
+        <ul>
+          <li>Dark-only Theme System with 6 curated palettes in Settings → General that apply live across all pages and charts.</li>
+          <li>Distraction Timers &amp; Alerts in Settings → Tracking to set daily per-app limits and receive desktop notifications.</li>
+          <li>Native X11 window &amp; idle tracking, live diagnostics, and .deb packaging support for Linux Mint.</li>
+          <li>Migrated GNOME Shell extension UUID and AppStream ID to io.github.samxop123.Trackora / trackora@samxop123.github.io.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.4.0" date="2026-12-02">
       <description>
         <p>Introduces the App Deep-Dive Modal, Timeline day filtering, and full backup/export/import support.</p>
