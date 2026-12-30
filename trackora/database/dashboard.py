@@ -27,7 +27,12 @@ from trackora.models.dashboard import (
 )
 from trackora.database.sqlite import create_daily_backup
 from trackora.utils.app_names import normalize_app_name
-from trackora.utils.time import duration_seconds, now_utc, parse_timestamp
+from trackora.utils.time import (
+    duration_seconds,
+    now_utc,
+    parse_timestamp,
+    to_storage_timestamp,
+)
 from trackora.utils.grouping import merge_consecutive_sessions
 from trackora.utils.settings import settings_manager
 
@@ -1258,6 +1263,70 @@ class DashboardRepository:
             json.dump(payload, fh, indent=2, ensure_ascii=False)
         return len(rows)
 
+    @staticmethod
+    def _normalize_imported_session(
+        item: Any,
+    ) -> tuple[str, str | None, str, str, int, str | None] | None:
+        """Validate and normalize one imported session row for SQLite insertion."""
+        if not isinstance(item, dict):
+            return None
+
+        app_raw = item.get("app_name")
+        if not isinstance(app_raw, str):
+            return None
+        app_name = app_raw.strip()
+        if not app_name:
+            return None
+
+        start_raw = item.get("start_time")
+        end_raw = item.get("end_time")
+        if not isinstance(start_raw, str) or not isinstance(end_raw, str):
+            return None
+
+        start_dt = parse_timestamp(start_raw)
+        end_dt = parse_timestamp(end_raw)
+        if start_dt is None or end_dt is None or end_dt <= start_dt:
+            return None
+
+        start_time = to_storage_timestamp(start_dt)
+        end_time = to_storage_timestamp(end_dt)
+
+        duration_raw = item.get("duration_seconds")
+        if duration_raw is None:
+            duration = duration_seconds(start_dt, end_dt)
+        elif (
+            isinstance(duration_raw, int)
+            and not isinstance(duration_raw, bool)
+            and duration_raw >= 0
+        ):
+            duration = duration_raw
+        else:
+            return None
+
+        window_title = item.get("window_title")
+        if window_title is not None and not isinstance(window_title, str):
+            return None
+
+        heartbeat_raw = item.get("last_heartbeat_time")
+        if heartbeat_raw is None:
+            last_heartbeat_time: str | None = None
+        elif isinstance(heartbeat_raw, str):
+            heartbeat_dt = parse_timestamp(heartbeat_raw)
+            if heartbeat_dt is None:
+                return None
+            last_heartbeat_time = to_storage_timestamp(heartbeat_dt)
+        else:
+            return None
+
+        return (
+            app_name,
+            window_title,
+            start_time,
+            end_time,
+            duration,
+            last_heartbeat_time,
+        )
+
     def import_sessions_json(self, source: Path) -> tuple[int, int]:
         """Import sessions from a JSON file made by ``export_sessions_json``.
 
@@ -1281,22 +1350,18 @@ class DashboardRepository:
         try:
             with conn:
                 for item in data["sessions"]:
-                    if not isinstance(item, dict):
+                    normalized = self._normalize_imported_session(item)
+                    if normalized is None:
                         skipped += 1
                         continue
-                    app_name = item.get("app_name")
-                    start_time = item.get("start_time")
-                    end_time = item.get("end_time")
-                    duration = item.get("duration_seconds")
-                    if (
-                        not isinstance(app_name, str)
-                        or not app_name
-                        or not isinstance(start_time, str)
-                        or not isinstance(end_time, str)
-                        or (duration is not None and (not isinstance(duration, int) or duration < 0))
-                    ):
-                        skipped += 1
-                        continue
+                    (
+                        app_name,
+                        window_title,
+                        start_time,
+                        end_time,
+                        duration,
+                        last_heartbeat_time,
+                    ) = normalized
                     exists = conn.execute(
                         "SELECT 1 FROM app_sessions "
                         "WHERE app_name = ? AND start_time = ? AND end_time = ? LIMIT 1",
@@ -1314,11 +1379,11 @@ class DashboardRepository:
                         """,
                         (
                             app_name,
-                            item.get("window_title"),
+                            window_title,
                             start_time,
                             end_time,
                             duration,
-                            item.get("last_heartbeat_time"),
+                            last_heartbeat_time,
                         ),
                     )
                     imported += 1
