@@ -39,9 +39,15 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
 _GREEN = "#34d399"
 _RED = "#ef4444"
 _ORANGE = "#f59e0b"
+
+
+def _rgba(hex_color: str, alpha: float) -> str:
+    c = QColor(hex_color)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha})"
 
 
 def _format_hour_range(hour: int | None) -> str:
@@ -222,13 +228,13 @@ class _SevenDayTrendChart(QWidget):
                 painter.setBrush(QBrush(QColor("#1e293b")))
             elif is_peak or is_hover:
                 grad = QLinearGradient(bx, by, bx, base_y)
-                grad.setColorAt(0.0, QColor("#60a5fa"))
+                grad.setColorAt(0.0, QColor(_ACCENT_LIGHT))
                 grad.setColorAt(1.0, QColor(_ACCENT))
                 painter.setBrush(QBrush(grad))
             else:
                 grad = QLinearGradient(bx, by, bx, base_y)
-                grad.setColorAt(0.0, QColor("#3b82f6"))
-                grad.setColorAt(1.0, QColor("#1d4ed8"))
+                grad.setColorAt(0.0, QColor(_ACCENT))
+                grad.setColorAt(1.0, QColor(_ACCENT_SOFT))
                 painter.setBrush(QBrush(grad))
 
             painter.setPen(Qt.PenStyle.NoPen)
@@ -339,7 +345,7 @@ class _PeakHoursChart(QWidget):
             elif is_peak:
                 painter.setBrush(QBrush(QColor(_GREEN)))
             elif is_hover:
-                painter.setBrush(QBrush(QColor("#60a5fa")))
+                painter.setBrush(QBrush(QColor(_ACCENT_LIGHT)))
             else:
                 painter.setBrush(QBrush(QColor(_ACCENT)))
 
@@ -419,7 +425,7 @@ class _TitleBreakdownRow(QWidget):
         bar.setFixedHeight(3)
         bar.setStyleSheet(
             f"background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
-            f"stop:0 {_ACCENT}, stop:{ratio:.3f} #60a5fa, stop:{min(1.0, ratio + 0.005):.3f} {_CARD_BORDER}, stop:1 {_CARD_BORDER}); "
+            f"stop:0 {_ACCENT}, stop:{ratio:.3f} {_ACCENT_LIGHT}, stop:{min(1.0, ratio + 0.005):.3f} {_CARD_BORDER}, stop:1 {_CARD_BORDER}); "
             f"border-radius: 1px; border: none;"
         )
         lo.addWidget(bar)
@@ -484,8 +490,8 @@ class AppDeepDiveDialog(QDialog):
 
         self._cat_badge = QLabel("")
         self._cat_badge.setStyleSheet(
-            f"color: {_ACCENT}; background: rgba(59, 130, 246, 0.12); "
-            f"border: 1px solid rgba(59, 130, 246, 0.28); border-radius: 7px; "
+            f"color: {_ACCENT}; background: {_rgba(_ACCENT, 0.12)}; "
+            f"border: 1px solid {_rgba(_ACCENT, 0.28)}; border-radius: 7px; "
             f"padding: 2px 8px; font-size: 10px; font-weight: 700;"
         )
         name_row.addWidget(self._cat_badge)
