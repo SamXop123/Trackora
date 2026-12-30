@@ -14,6 +14,14 @@ _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
+_ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
+
+
+def _aqc(alpha: int = 255) -> QColor:
+    c = QColor(_ACCENT)
+    c.setAlpha(alpha)
+    return c
 
 
 from typing import Callable
@@ -185,26 +193,25 @@ class DailyUsageChart(QWidget):
             
             # If bar has no value, draw a tiny 2px dot at the baseline
             if val <= 0.001:
-                painter.setBrush(QBrush(QColor(59, 130, 246, 30)))
+                painter.setBrush(QBrush(_aqc(30)))
                 painter.setPen(Qt.NoPen)
                 dot_y = self._PAD_TOP + usable_h - 2
                 painter.drawRoundedRect(QRectF(rect.x(), dot_y, rect.width(), 2), 1, 1)
             else:
-                # Rounded capsule bar with blue gradient
+                # Rounded capsule bar with accent gradient
                 bar_grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())
                 if is_hovered:
-                    # Hover highlight: brighter gradient
-                    bar_grad.setColorAt(0, QColor("#60a5fa"))
-                    bar_grad.setColorAt(1, QColor("#2563eb"))
+                    bar_grad.setColorAt(0, QColor(_ACCENT_LIGHT))
+                    bar_grad.setColorAt(1, QColor(_ACCENT_SOFT))
                 else:
-                    bar_grad.setColorAt(0, QColor("#3b82f6"))
-                    bar_grad.setColorAt(1, QColor("#1d4ed8"))
-                    
+                    bar_grad.setColorAt(0, QColor(_ACCENT))
+                    bar_grad.setColorAt(1, QColor(_ACCENT_SOFT))
+
                 rad = rect.width() / 2
                 painter.setBrush(QBrush(bar_grad))
-                
+
                 if is_hovered:
-                    painter.setPen(QPen(QColor("#93c5fd"), 1))
+                    painter.setPen(QPen(QColor(_ACCENT_LIGHT), 1))
                 else:
                     painter.setPen(Qt.NoPen)
                     
@@ -240,7 +247,7 @@ class DailyUsageChart(QWidget):
             ty = max(4.0, rect.y() - th - 5)
             
             painter.setBrush(QBrush(QColor(15, 23, 42)))
-            painter.setPen(QPen(QColor(59, 130, 246), 1))
+            painter.setPen(QPen(QColor(_ACCENT), 1))
             painter.drawRoundedRect(QRectF(tx, ty, tw, th), 4, 4)
             
             painter.setPen(QPen(QColor("#ffffff")))
