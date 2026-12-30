@@ -39,6 +39,13 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
+
+
+def _aqc(alpha: int = 255) -> QColor:
+    c = QColor(_ACCENT)
+    c.setAlpha(alpha)
+    return c
 _GREEN = "#34d399"
 
 from trackora.gui.utils import get_app_icon as _get_app_icon
@@ -366,9 +373,9 @@ class _TimelineConnector(QWidget):
         # Soft blue vertical dot
         painter.setPen(Qt.PenStyle.NoPen)
         grad = QLinearGradient(0, 0, 0, self.height())
-        grad.setColorAt(0, QColor(59, 130, 246, 40))
-        grad.setColorAt(0.5, QColor(59, 130, 246, 70))
-        grad.setColorAt(1, QColor(59, 130, 246, 40))
+        grad.setColorAt(0, _aqc(40))
+        grad.setColorAt(0.5, _aqc(70))
+        grad.setColorAt(1, _aqc(40))
         painter.setBrush(QBrush(grad))
         x = self.width() // 2
         painter.drawRect(QRectF(x, 0, 1, self.height()))
@@ -412,24 +419,24 @@ class _TimelineEntryRow(QWidget):
 
         # Vertical line above dot
         if True:
-            painter.setPen(QPen(QColor(59, 130, 246, 45), 1.5))
+            painter.setPen(QPen(_aqc(45), 1.5))
             painter.drawLine(cx, 0, cx, mid_y - 6)
 
         # Vertical line below dot (except last entry)
         if not self._is_last:
-            painter.setPen(QPen(QColor(59, 130, 246, 45), 1.5))
+            painter.setPen(QPen(_aqc(45), 1.5))
             painter.drawLine(cx, mid_y + 6, cx, h)
 
         # Glowing dot
         painter.setPen(Qt.PenStyle.NoPen)
         # Outer glow
         glow = QRadialGradient(cx, mid_y, 8)
-        glow.setColorAt(0, QColor(59, 130, 246, 50))
-        glow.setColorAt(1, QColor(59, 130, 246, 0))
+        glow.setColorAt(0, _aqc(50))
+        glow.setColorAt(1, _aqc(0))
         painter.setBrush(QBrush(glow))
         painter.drawEllipse(QRectF(cx - 8, mid_y - 8, 16, 16))
         # Core dot
-        painter.setBrush(QBrush(QColor(59, 130, 246, 200)))
+        painter.setBrush(QBrush(_aqc(200)))
         painter.drawEllipse(QRectF(cx - 3, mid_y - 3, 6, 6))
 
         painter.end()
