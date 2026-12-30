@@ -32,6 +32,7 @@ _CARD = "#141a23"
 _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"
 _ACCENT = "#3b82f6"
+_ACCENT_SOFT = "#2563eb"
 _RED = "#ef4444"
 _GREEN = "#34d399"
 
@@ -162,10 +163,10 @@ class ServiceStatusDialog(QDialog):
             QPushButton#primaryBtn {{
                 background-color: {_ACCENT};
                 color: #ffffff;
-                border: 1px solid #2563eb;
+                border: 1px solid {_ACCENT_SOFT};
             }}
             QPushButton#primaryBtn:hover {{
-                background-color: #2563eb;
+                background-color: {_ACCENT_SOFT};
             }}
             QTextEdit {{
                 background-color: #090d13;
@@ -361,6 +362,9 @@ def main(argv: list[str] | None = None) -> int:
     settings_manager.load()
     set_debug_enabled(bool(args.debug or settings_manager.get("enable_debug_logging")))
 
+    from trackora.gui.theme import theme_manager
+    theme_manager.set_theme(str(settings_manager.get("theme") or "midnight_blue"), persist=False)
+
     from trackora.utils.lock import TrackoraInstanceLock
     from trackora.utils.paths import default_gui_lock_path
 
@@ -409,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("Trackora")
     app.setOrganizationName("Trackora")
     app.setDesktopFileName("trackora")
+    theme_manager.apply_to_application()
 
     # Set application-level window icon
     logo_path = get_asset_path("trackora_logo.png")
@@ -437,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         if not skip_gnome_ext:
             try:
                 subprocess.run(
-                    ["gnome-extensions", "enable", "trackora@trackora.dev"],
+                    ["gnome-extensions", "enable", "trackora@samxop123.github.io"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
