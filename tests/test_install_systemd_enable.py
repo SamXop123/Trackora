@@ -79,7 +79,7 @@ class InstallSystemdEnableTest(unittest.TestCase):
                         "#!/usr/bin/env bash",
                         "set -o pipefail",
                         "RED='' GREEN='' YELLOW='' BLUE='' NC='' BOLD=''",
-                        "EXT_UUID='trackora@trackora.dev'",
+                        "EXT_UUID='trackora@samxop123.github.io'",
                         f"SYSTEMCTL_LOG='{log_file.as_posix()}'",
                         f"STATE_ACTIVE='{state_active.as_posix()}'",
                         f"STATE_ENABLED='{state_enabled.as_posix()}'",
