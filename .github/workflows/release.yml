@@ -182,6 +182,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen xvfb-run -a python3 -m unittest discover -s tests -v
 
       - name: Live X11 tracking smoke test (Xvfb + Openbox + PySide6 window)
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: |
           cat << 'EOF' > /tmp/x11_smoke.py
           import time
