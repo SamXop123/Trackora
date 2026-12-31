@@ -24,12 +24,20 @@ class WindowsPackageLayoutTest(unittest.TestCase):
         for mod_name in (
             "trackora.windows",
             "trackora.windows.daemon",
+        ):
+            mod = importlib.import_module(mod_name)
+            self.assertIsNotNone(mod)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows startup/tracker modules require win32 APIs")
+    def test_windows_native_submodules_import_from_trackora_namespace(self) -> None:
+        for mod_name in (
             "trackora.windows.startup",
             "trackora.windows.tracker",
         ):
             mod = importlib.import_module(mod_name)
             self.assertIsNotNone(mod)
 
+    @unittest.skipUnless(sys.platform == "win32", "WindowsNativeWindowStateProvider requires win32 APIs")
     def test_get_default_provider_returns_native_provider_on_win32(self) -> None:
         from trackora.window_state import DummyWindowStateProvider, get_default_provider
         from trackora.windows.tracker import WindowsNativeWindowStateProvider
