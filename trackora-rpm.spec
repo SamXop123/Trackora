@@ -3,7 +3,7 @@
 %global __brp_python_bytecompile %{nil}
 
 Name:           trackora
-Version:        2.4.0
+Version:        2.5.0
 Release:        1%{?dist}
 Summary:        Privacy-focused activity and screen time tracker for GNOME Wayland
 
@@ -96,8 +96,8 @@ install -m 0644 -D trackora/assets/trackora.desktop %{buildroot}%{_datadir}/appl
 install -m 0644 -D trackora/assets/trackora.metainfo.xml %{buildroot}%{_metainfodir}/trackora.metainfo.xml
 
 # Install GNOME shell extension
-mkdir -p %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@trackora.dev
-cp -rp shell-extension/trackora@trackora.dev/* %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@trackora.dev/
+mkdir -p %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@samxop123.github.io
+cp -rp shell-extension/trackora@samxop123.github.io/* %{buildroot}%{_datadir}/gnome-shell/extensions/trackora@samxop123.github.io/
 
 # Install the app icons (hicolor theme + pixmaps fallback)
 install -m 0644 -D trackora/assets/trackora_logo.png %{buildroot}%{_datadir}/pixmaps/trackora.png
@@ -132,11 +132,16 @@ fi
 %{_userunitdir}/trackora.service
 %{_datadir}/applications/trackora.desktop
 %{_metainfodir}/trackora.metainfo.xml
-%{_datadir}/gnome-shell/extensions/trackora@trackora.dev/
+%{_datadir}/gnome-shell/extensions/trackora@samxop123.github.io/
 %{_datadir}/pixmaps/trackora.png
 %{_datadir}/icons/hicolor/*/apps/trackora.png
 
 %changelog
+* Tue Dec 29 2026 SamXop123 <dot_notsam> - 2.5.0-1
+- Added Dark-Only Theme System (6 curated dark palettes) in Settings -> General with live switching across all pages and charts.
+- Added Distraction Timers & Alerts in Settings -> Tracking with daily per-app limits and desktop notifications.
+- Migrated GNOME Shell extension UUID and AppStream ID to trackora@samxop123.github.io and io.github.samxop123.Trackora.
+
 * Wed Dec 02 2026 SamXop123 <dot_notsam> - 2.4.0-1
 - App Deep-Dive Modal with window-title breakdown, 7-day trend, peak hours, category overrides, and quick exclude.
 - Day-filtered Timeline view (Today / Yesterday) and Settings database backup, JSON export, and JSON import.

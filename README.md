@@ -16,7 +16,7 @@ Trackora is an elegant, privacy-first productivity tool designed primarily for t
 [![License: Source-Available](https://img.shields.io/badge/License-Source--Available-ef5350.svg?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Fedora%20%7C%20Mint-informational?style=flat-square&color=5c6bc0)](https://trackora-tracker.vercel.app)
 [![GNOME](https://img.shields.io/badge/GNOME-Wayland%20Extension-informational?style=flat-square&color=4db6ac)](https://trackora-tracker.vercel.app/linux)
-[![Version](https://img.shields.io/badge/Version-v2.4.0-3b82f6.svg?style=flat-square)](https://github.com/SamXop123/Trackora/releases)
+[![Version](https://img.shields.io/badge/Version-v2.5.0-3b82f6.svg?style=flat-square)](https://github.com/SamXop123/Trackora/releases)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square&color=66bb6a)](docs/DEVELOPMENT.md)
 [![Stars](https://img.shields.io/github/stars/SamXop123/Trackora?style=flat-square&color=ffa726)](https://github.com/SamXop123/Trackora/stargazers)
 
@@ -63,12 +63,12 @@ Then, whenever you're curious: *open it, and know.*
 
 #### Option 1: Fedora RPM Package (Recommended)
 
-Download the native Fedora RPM package (`trackora-2.4.0.rpm`) from the latest [Trackora GitHub Releases](https://github.com/SamXop123/Trackora/releases).
+Download the native Fedora RPM package (`trackora-2.5.0.rpm`) from the latest [Trackora GitHub Releases](https://github.com/SamXop123/Trackora/releases).
 
 Install either by double-clicking the RPM file in GNOME Software, or by running:
 
 ```bash
-sudo dnf install ./trackora-2.4.0.rpm
+sudo dnf install ./trackora-2.5.0.rpm
 ```
 
 After installation, launch **Trackora** directly from your GNOME Applications menu.
@@ -226,8 +226,8 @@ Everything is stored in a local SQLite database on your own filesystem. You can 
 ---
 
 
-### Highlights in v2.4.0 & Upcoming
-- **Recent Shipped Highlights ([Full Changelog](docs/CHANGELOG.md))**: App Deep-Dive modal, Today/Yesterday Timeline toggle, Monthly Calendar view, ~3 ms O(N) epoch analytics, Linux Mint `.deb` X11 backend, 7-day rolling SQLite auto-backups, and JSON export/import.
+### Highlights in v2.5.0 & Upcoming
+- **Recent Shipped Highlights ([Full Changelog](docs/CHANGELOG.md))**: Dark-Only Theme System (6 palettes with live switching), Distraction Timers & Alerts, GNOME Shell extension & AppStream store ID migration, App Deep-Dive modal, Today/Yesterday Timeline toggle, Monthly Calendar view, Linux Mint `.deb` X11 backend, 7-day rolling SQLite auto-backups, and JSON export/import.
 - **Upcoming**: Productivity scoring, category daily targets, and extended CSV/PDF report exports.
 
 

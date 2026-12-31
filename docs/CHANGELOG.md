@@ -4,6 +4,25 @@ All notable changes to the Trackora project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-29
+
+This release introduces a curated **Dark-Only Theme System** with live switching across every page and chart, **Distraction Timers & Alerts** for daily per-app usage limits, **Linux Mint / X11 & `.deb` desktop support**, and updated **GNOME Shell extension / AppStream IDs** for store distribution.
+
+### Dark-Only Theme System
+- **6 Curated Dark Palettes**: Switch between **Midnight Observatory**, **Emerald Noir**, **Cyber Amethyst**, **Crimson Carbon**, **Solar Obsidian**, and **Arctic Cyan** in **Settings → General**.
+- **Instant Live Switching**: Applying a theme updates all pages, custom-painted charts, timelines, calendars, deep-dive modals, and the system tray menu immediately, persisting across restarts.
+
+### Distraction Timers & Alerts
+- **Per-App Daily Limits**: Add distracting applications (or custom app/window tokens) with daily minute limits (`15m`, `30m`, `1h`, `2h`, or custom `1–720m`) in **Settings → Tracking**.
+- **Real-Time Desktop Alerts**: Automatically triggers a desktop tray notification and in-app toast alert once daily usage for a configured distracting app reaches its limit.
+
+### Linux Mint & X11 Support
+- **Native X11 Window & Idle Tracking**: Automatic X11 session detection and daemon routing for Linux Mint (Cinnamon, XFCE, MATE) without requiring the GNOME Shell extension.
+- **Diagnostics, App Names & Packaging**: Live X11 tracking diagnostics in **Settings**, friendly display names for default Linux Mint apps, systemd/XDG autostart support, and standalone `.deb` packaging (`build-deb.sh` + CI release workflow).
+
+### Store & Extension ID Readiness
+- **UUID & AppStream Migration**: Updated the GNOME Shell extension UUID from `trackora@trackora.dev` to `trackora@samxop123.github.io` and the AppStream ID to `io.github.samxop123.Trackora` across `install.sh`, `uninstall.sh`, `trackora-rpm.spec`, `trackora.metainfo.xml`, and `shell-extension/`.
+
 ## [2.4.0] - 2026-12-02
 
 This release introduces the **App Deep-Dive Modal** for inspecting per-app window titles, 7-day trends, and peak usage hours, adds **Today / Yesterday** filtering to the Timeline, wires up full **Database Backup & JSON Export/Import**, and connects all remaining Settings controls across Linux and Windows.
