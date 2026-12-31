@@ -25,12 +25,14 @@ class SettingsConfig:
     start_minimized: bool = False
     desktop_notifications: bool = True
     minimize_to_tray: bool = True
-    
+    theme: str = "midnight_blue"
+
     # Tracking
     tracking_interval_seconds: int = 3
     excluded_applications: list[str] = field(default_factory=list)
     paused_until: str | None = None
     app_categories: dict[str, str] = field(default_factory=dict)
+    distraction_limits: dict[str, int] = field(default_factory=dict)
     
     # Advanced
     auto_backup_daily: bool = False
@@ -98,8 +100,8 @@ class SettingsManager:
             pass
 
     # Convenience accessors
-    def get(self, key: str) -> Any:
-        return getattr(self.config, key)
+    def get(self, key: str, default: Any = None) -> Any:
+        return getattr(self.config, key, default)
 
     def set(self, key: str, value: Any) -> None:
         if hasattr(self.config, key):
@@ -164,6 +166,69 @@ class SettingsManager:
             normalized[clean] = cat_clean
         self.config.app_categories = normalized
         self.save()
+
+    # Distraction App Timers (app_name -> daily minutes limit)
+    def get_distraction_limits(self) -> dict[str, int]:
+        self.load()
+        raw = self.config.distraction_limits
+        if not isinstance(raw, dict):
+            return {}
+        limits: dict[str, int] = {}
+        for k, v in raw.items():
+            key = str(k).strip()
+            try:
+                mins = int(v)
+            except (TypeError, ValueError):
+                continue
+            if key and mins > 0:
+                limits[key] = mins
+        return limits
+
+    def set_distraction_limit(self, app_name: str, minutes: int) -> None:
+        clean = (app_name or "").strip()
+        if not clean or minutes <= 0:
+            return
+        current = self.get_distraction_limits()
+        # Case-insensitive replacement to avoid duplicate keys
+        filtered = {k: v for k, v in current.items() if k.casefold() != clean.casefold()}
+        filtered[clean] = int(minutes)
+        self.config.distraction_limits = filtered
+        self.save()
+
+    def remove_distraction_limit(self, app_name: str) -> None:
+        clean = (app_name or "").strip().casefold()
+        if not clean:
+            return
+        current = self.get_distraction_limits()
+        self.config.distraction_limits = {
+            k: v for k, v in current.items() if k.casefold() != clean
+        }
+        self.save()
+
+    def match_distraction_limit(self, app_name: str, window_title: str = "") -> tuple[str, int] | None:
+        """Return (configured_name, limit_minutes) if the active app matches a distraction timer."""
+        limits = self.get_distraction_limits()
+        if not app_name or not limits:
+            return None
+
+        app_tokens = self._extract_tokens(app_name)
+        norm_app = normalize_app_name(app_name, window_title).casefold()
+        app_tokens.add(norm_app)
+        norm_alnum = "".join(c for c in norm_app if c.isalnum())
+        if norm_alnum:
+            app_tokens.add(norm_alnum)
+
+        title_lower = (window_title or "").strip().casefold()
+        for cfg_name, limit_mins in limits.items():
+            cfg_tokens = self._extract_tokens(cfg_name)
+            if app_tokens & cfg_tokens:
+                return (cfg_name, limit_mins)
+            for ct in cfg_tokens:
+                if len(ct) >= 3 and any(ct in at or at in ct for at in app_tokens if len(at) >= 3):
+                    return (cfg_name, limit_mins)
+                if title_lower and len(ct) >= 3 and ct in title_lower:
+                    return (cfg_name, limit_mins)
+        return None
 
     @staticmethod
     def _extract_tokens(text: str) -> set[str]:
