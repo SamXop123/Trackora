@@ -33,6 +33,7 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
 _GREEN = "#34d399"
 
 from trackora.gui.utils import get_app_icon as _get_app_icon
@@ -258,8 +259,8 @@ class _AppCard(QFrame):
         fill_w = w * self._bar_ratio
         if fill_w > 0:
             grad = QLinearGradient(x, y, x + fill_w, y)
-            grad.setColorAt(0, QColor("#2563eb"))
-            grad.setColorAt(1, QColor("#60a5fa"))
+            grad.setColorAt(0, QColor(_ACCENT_SOFT))
+            grad.setColorAt(1, QColor(_ACCENT_LIGHT))
             painter.setBrush(QBrush(grad))
             painter.drawRoundedRect(QRectF(x, y, fill_w, h), 1.5, 1.5)
         painter.end()

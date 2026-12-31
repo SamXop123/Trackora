@@ -28,6 +28,13 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
+
+
+def _aqc(alpha: int = 255) -> QColor:
+    c = QColor(_ACCENT)
+    c.setAlpha(alpha)
+    return c
 _GREEN = "#34d399"
 
 _CATEGORY_SVGS = {
@@ -247,8 +254,8 @@ class _HorizontalProgress(QWidget):
         fill_w = int((self._pct / 100.0) * self.width())
         if fill_w > 0:
             grad = QLinearGradient(0, 0, fill_w, 0)
-            grad.setColorAt(0, QColor("#3b82f6"))
-            grad.setColorAt(1, QColor("#60a5fa"))
+            grad.setColorAt(0, QColor(_ACCENT))
+            grad.setColorAt(1, QColor(_ACCENT_LIGHT))
             painter.setBrush(QBrush(grad))
             painter.drawRoundedRect(0, 0, fill_w, self.height(), 4, 4)
         painter.end()
@@ -383,8 +390,8 @@ class _HourlyChart(QWidget):
                 glow_cx = rect.center().x()
                 glow_cy = rect.top()
                 grad = QRadialGradient(glow_cx, glow_cy, rect.height() * 0.8 if rect.height() > 0 else 10)
-                grad.setColorAt(0, QColor(59, 130, 246, 30))
-                grad.setColorAt(1, QColor(59, 130, 246, 0))
+                grad.setColorAt(0, _aqc(30))
+                grad.setColorAt(1, _aqc(0))
                 painter.setBrush(QBrush(grad))
                 painter.setPen(Qt.PenStyle.NoPen)
                 r = rect.height() * 0.8 if rect.height() > 0 else 10
@@ -393,14 +400,14 @@ class _HourlyChart(QWidget):
             # Color gradient
             bar_grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())
             if is_peak:
-                bar_grad.setColorAt(0, QColor("#60a5fa"))
-                bar_grad.setColorAt(1, QColor("#3b82f6"))
+                bar_grad.setColorAt(0, QColor(_ACCENT_LIGHT))
+                bar_grad.setColorAt(1, QColor(_ACCENT))
             elif is_hovered:
-                bar_grad.setColorAt(0, QColor(59, 130, 246, 200))
-                bar_grad.setColorAt(1, QColor(59, 130, 246, 140))
+                bar_grad.setColorAt(0, _aqc(200))
+                bar_grad.setColorAt(1, _aqc(140))
             else:
-                bar_grad.setColorAt(0, QColor(59, 130, 246, 120))
-                bar_grad.setColorAt(1, QColor(59, 130, 246, 70))
+                bar_grad.setColorAt(0, _aqc(120))
+                bar_grad.setColorAt(1, _aqc(70))
 
             path = QPainterPath()
             path.addRoundedRect(rect, 2, 2)

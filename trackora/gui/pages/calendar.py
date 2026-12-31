@@ -67,6 +67,13 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
+
+
+def _aqc(alpha: int = 255) -> QColor:
+    c = QColor(_ACCENT)
+    c.setAlpha(alpha)
+    return c
 _GREEN = "#34d399"
 
 # ── Category SVGs for productive/category breakdown ──────────────────────────
@@ -350,7 +357,7 @@ class _CalendarDayCell(QWidget):
 
         # 3. Hover Blend
         hover_bg_target = QColor(27, 40, 60)
-        hover_border_target = QColor(59, 130, 246)
+        hover_border_target = QColor(_ACCENT)
 
         current_bg = _blend_colors(base_bg, hover_bg_target, self._hover_val * 0.7)
         current_border = _blend_colors(base_border, hover_border_target, self._hover_val * 0.9)
@@ -400,13 +407,13 @@ class _CalendarDayCell(QWidget):
         # 6. Usage Intensity Pill in upper-right
         if self._in_current_month and tier > 0:
             if tier == 1:
-                pill_color = QColor(59, 130, 246, 120)
+                pill_color = _aqc(120)
                 pill_w = 10.0
             elif tier == 2:
-                pill_color = QColor(59, 130, 246, 200)
+                pill_color = _aqc(200)
                 pill_w = 14.0
             else:
-                pill_color = QColor(96, 165, 250, 255)
+                pill_color = QColor(_ACCENT_LIGHT)
                 pill_w = 18.0
 
             indicator_rect = QRectF(w - pill_w - 7.0, 9.0, pill_w, 3.5)

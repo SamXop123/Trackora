@@ -18,7 +18,13 @@ from trackora.gui.ui_common import ChartValueAnimator, recycle_widgets_in_place
 _BG = "#0d1117"; _CARD = "#141a23"; _CARD_LIGHTER = "#171f2a"
 _CARD_BORDER = "#1c2735"; _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"; _TEXT_MUTED = "#566a82"
-_ACCENT = "#3b82f6"; _GREEN = "#34d399"
+_ACCENT = "#3b82f6"; _ACCENT_SOFT = "#2563eb"; _ACCENT_LIGHT = "#60a5fa"; _GREEN = "#34d399"
+
+
+def _aqc(alpha: int = 255) -> QColor:
+    c = QColor(_ACCENT)
+    c.setAlpha(alpha)
+    return c
 _SCALE = 0.80
 _FONT_SCALE = 1.0
 
@@ -350,9 +356,9 @@ class _TrendChart(QWidget):
             by = pad_t + ch - bh; r = QRectF(bx, by, bw, bh)
             g = QLinearGradient(r.topLeft(), r.bottomLeft())
             if i == peak_i:
-                g.setColorAt(0, QColor("#60a5fa")); g.setColorAt(1, QColor("#3b82f6"))
+                g.setColorAt(0, QColor(_ACCENT_LIGHT)); g.setColorAt(1, QColor(_ACCENT))
             else:
-                g.setColorAt(0, QColor(59,130,246,120)); g.setColorAt(1, QColor(59,130,246,70))
+                g.setColorAt(0, _aqc(120)); g.setColorAt(1, _aqc(70))
             path = QPainterPath(); path.addRoundedRect(r, 3, 3)
             p.setBrush(QBrush(g)); p.setPen(Qt.PenStyle.NoPen); p.drawPath(path)
             
@@ -396,7 +402,7 @@ class _AppTableRow(QWidget):
             self.setStyleSheet(f"background: {_CARD_LIGHTER}; border: 1px solid {_CARD_BORDER}; border-radius: {_s(10)}px;")
             self._name.setStyleSheet(f"color: #ffffff; font-size: {_sf(14)}; font-weight: 600; background: transparent; border: none;")
             self._dur.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: {_sf(13)}; font-weight: 600; background: transparent; border: none;")
-            self._pct.setStyleSheet(f"color: #60a5fa; font-size: {_sf(13)}; font-weight: 800; background: transparent; border: none;")
+            self._pct.setStyleSheet(f"color: {_ACCENT_LIGHT}; font-size: {_sf(13)}; font-weight: 800; background: transparent; border: none;")
         else:
             self.setStyleSheet("background: transparent; border: none;")
             self._name.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: {_sf(14)}; font-weight: 500; background: transparent; border: none;")
@@ -447,7 +453,7 @@ class _CategoryRow(QWidget):
             self.setStyleSheet(f"background: {_CARD_LIGHTER}; border: 1px solid {_CARD_BORDER}; border-radius: {_s(10)}px;")
             self._name.setStyleSheet(f"color: #ffffff; font-size: {_sf(14)}; font-weight: 600; background: transparent; border: none;")
             self._dur.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: {_sf(13)}; font-weight: 600; background: transparent; border: none;")
-            self._pct.setStyleSheet(f"color: #60a5fa; font-size: {_sf(13)}; font-weight: 800; background: transparent; border: none;")
+            self._pct.setStyleSheet(f"color: {_ACCENT_LIGHT}; font-size: {_sf(13)}; font-weight: 800; background: transparent; border: none;")
         else:
             self.setStyleSheet("background: transparent; border: none;")
             self._name.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: {_sf(14)}; font-weight: 500; background: transparent; border: none;")
@@ -475,7 +481,7 @@ class _ExportBtn(QWidget):
         lo.addWidget(lbl)
         self.setStyleSheet(f"background:{_ACCENT};border-radius:{_s(8)}px;")
     def mousePressEvent(self, e): self._cb()
-    def enterEvent(self, e): self.setStyleSheet(f"background:#2563eb;border-radius:{_s(8)}px;")
+    def enterEvent(self, e): self.setStyleSheet(f"background:{_ACCENT_SOFT};border-radius:{_s(8)}px;")
     def leaveEvent(self, e): self.setStyleSheet(f"background:{_ACCENT};border-radius:{_s(8)}px;")
 
 

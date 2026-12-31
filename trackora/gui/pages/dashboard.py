@@ -40,9 +40,21 @@ _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
 _ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
 _GREEN = "#34d399"
 _GREEN_DIM = "#065f46"
 _ORANGE = "#f59e0b"
+
+
+def _aqc(hex_color: str, alpha: int) -> QColor:
+    c = QColor(hex_color)
+    c.setAlpha(alpha)
+    return c
+
+
+def _rgba(hex_color: str, alpha: float) -> str:
+    c = QColor(hex_color)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha})"
 
 _CALENDAR_SVG_PATH = str(get_asset_path("calendar.svg")).replace("\\", "/")
 
@@ -240,8 +252,8 @@ class _HeroCard(_Card):
         # ── Ambient glow ──
         for radius, alpha in [(70, 16), (50, 24), (35, 32)]:
             grad = QRadialGradient(cx, cy, radius)
-            grad.setColorAt(0, QColor(59, 130, 246, alpha))
-            grad.setColorAt(1, QColor(59, 130, 246, 0))
+            grad.setColorAt(0, _aqc(_ACCENT, alpha))
+            grad.setColorAt(1, _aqc(_ACCENT, 0))
             painter.setBrush(QBrush(grad))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QRectF(cx - radius, cy - radius, radius * 2, radius * 2))
@@ -249,11 +261,11 @@ class _HeroCard(_Card):
         # ── Concentric outer rings ──
         for r, alpha in [(56, 12), (44, 24), (32, 45)]:
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(59, 130, 246, alpha), 1.5))
+            painter.setPen(QPen(_aqc(_ACCENT, alpha), 1.5))
             painter.drawEllipse(QRectF(cx - r, cy - r, r * 2, r * 2))
 
-        # ── Central solid blue circle ──
-        painter.setBrush(QBrush(QColor(59, 130, 246)))
+        # ── Central solid accent circle ──
+        painter.setBrush(QBrush(QColor(_ACCENT)))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QRectF(cx - 18, cy - 18, 36, 36))
 
@@ -301,7 +313,7 @@ class _HeroCard(_Card):
             self._comparison_label.setText(f"Top app: {top_app_name}")
             self._comparison_label.setStyleSheet(
                 f"color: {_ACCENT}; font-size: 11px; font-weight: 600; "
-                f"background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.15); "
+                f"background: {_rgba(_ACCENT, 0.08)}; border: 1px solid {_rgba(_ACCENT, 0.15)}; "
                 f"border-radius: 10px; padding: 6px 12px;"
             )
         elif yesterday_secs > 0:
@@ -313,9 +325,9 @@ class _HeroCard(_Card):
                 border_color = "rgba(52, 211, 153, 0.15)"
                 label_text = f"{arrow}  {abs(diff):.0f}% less than yesterday"
             else:
-                color, arrow = "#3b82f6", "⊕"
-                bg_color = "rgba(59, 130, 246, 0.08)"
-                border_color = "rgba(59, 130, 246, 0.15)"
+                color, arrow = _ACCENT, "⊕"
+                bg_color = _rgba(_ACCENT, 0.08)
+                border_color = _rgba(_ACCENT, 0.15)
                 label_text = f"{arrow}  {sign}{diff:.0f}% more than yesterday"
 
             self._comparison_label.setText(label_text)
@@ -390,7 +402,7 @@ class _ActiveCard(_Card):
         self._category_badge = QLabel("")
         self._category_badge.setStyleSheet(
             f"color: {_ACCENT}; font-size: 10px; font-weight: 700; "
-            f"background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.2); "
+            f"background: {_rgba(_ACCENT, 0.1)}; border: 1px solid {_rgba(_ACCENT, 0.2)}; "
             f"border-radius: 8px; padding: 2px 8px;"
         )
         name_row.addWidget(self._category_badge)
@@ -483,7 +495,7 @@ class _ActiveCard(_Card):
             self._category_badge.setVisible(True)
             colors = {
                 "Browsers": (_GREEN, "rgba(52, 211, 153, 0.1)", "rgba(52, 211, 153, 0.2)"),
-                "Development": (_ACCENT, "rgba(59, 130, 246, 0.1)", "rgba(59, 130, 246, 0.2)"),
+                "Development": (_ACCENT, _rgba(_ACCENT, 0.1), _rgba(_ACCENT, 0.2)),
                 "Music": ("#a855f7", "rgba(168, 85, 247, 0.1)", "rgba(168, 85, 247, 0.2)"),
                 "Communication": ("#ec4899", "rgba(236, 72, 153, 0.1)", "rgba(236, 72, 153, 0.2)"),
                 "System": (_TEXT_SECONDARY, "rgba(139, 155, 180, 0.1)", "rgba(139, 155, 180, 0.2)"),
@@ -614,8 +626,8 @@ class _ProgressBar(QWidget):
         if self._ratio > 0.001:
             fill_w = max(h, w * self._ratio)
             grad = QLinearGradient(0, 0, fill_w, 0)
-            grad.setColorAt(0, QColor("#3b82f6")) # Vivid electric blue
-            grad.setColorAt(1, QColor("#60a5fa")) # Sky blue
+            grad.setColorAt(0, QColor(_ACCENT))
+            grad.setColorAt(1, QColor(_ACCENT_LIGHT))
             painter.setBrush(QBrush(grad))
             painter.drawRoundedRect(QRectF(0, 0, min(w, fill_w), h), h / 2, h / 2)
         painter.end()
@@ -782,7 +794,7 @@ class _TopAppsCard(_Card):
             f"background: {_CARD_LIGHTER}; border: 1px solid {_CARD_BORDER}; "
             f"border-radius: 12px; padding: 5px 16px; }}"
             f"QPushButton:hover {{ color: #ffffff; background: rgba(255, 255, 255, 0.08); "
-            f"border-color: rgba(59, 130, 246, 0.4); }}"
+            f"border-color: {_rgba(_ACCENT, 0.4)}; }}"
         )
         self._more_btn.clicked.connect(self.view_all_requested.emit)
         more_layout.addWidget(self._more_btn)
@@ -916,8 +928,8 @@ class _WeeklyChart(QWidget):
                 glow_cx = rect.center().x()
                 glow_cy = rect.top()
                 grad = QRadialGradient(glow_cx, glow_cy, rect.height() * 0.9)
-                grad.setColorAt(0, QColor(59, 130, 246, 45))
-                grad.setColorAt(1, QColor(59, 130, 246, 0))
+                grad.setColorAt(0, _aqc(_ACCENT, 45))
+                grad.setColorAt(1, _aqc(_ACCENT, 0))
                 painter.setBrush(QBrush(grad))
                 painter.setPen(Qt.PenStyle.NoPen)
                 r = rect.height() * 0.9
@@ -926,14 +938,14 @@ class _WeeklyChart(QWidget):
             # ── Bar gradient ────────────────────────────────────────────
             bar_grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())
             if is_today:
-                bar_grad.setColorAt(0, QColor("#60a5fa"))
-                bar_grad.setColorAt(1, QColor("#2563eb"))
+                bar_grad.setColorAt(0, QColor(_ACCENT_LIGHT))
+                bar_grad.setColorAt(1, QColor(_ACCENT_SOFT))
             elif is_hovered:
-                bar_grad.setColorAt(0, QColor(59, 130, 246, 210))
-                bar_grad.setColorAt(1, QColor(59, 130, 246, 140))
+                bar_grad.setColorAt(0, _aqc(_ACCENT, 210))
+                bar_grad.setColorAt(1, _aqc(_ACCENT, 140))
             else:
-                bar_grad.setColorAt(0, QColor(59, 130, 246, 140))
-                bar_grad.setColorAt(1, QColor(59, 130, 246, 70))
+                bar_grad.setColorAt(0, _aqc(_ACCENT, 140))
+                bar_grad.setColorAt(1, _aqc(_ACCENT, 70))
 
             # Draw rounded-top bar via clipped path
             path = QPainterPath()
