@@ -31,7 +31,12 @@ echo -e "[INFO] Running from source directory: ${SRC_DIR}"
 # Define target locations
 USER_SITE=$(python3 -m site --user-site)
 TARGET_PKG_DIR="${USER_SITE}/trackora"
-EXT_UUID="trackora@trackora.dev"
+EXT_UUID="trackora@samxop123.github.io"
+LEGACY_EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/trackora@trackora.dev"
+if [ -d "${LEGACY_EXT_DIR}" ]; then
+    gnome-extensions disable "trackora@trackora.dev" 2>/dev/null || true
+    rm -rf "${LEGACY_EXT_DIR}"
+fi
 TARGET_EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
 TARGET_SERVICE_FILE="${HOME}/.config/systemd/user/trackora.service"
 DATA_DIR="${HOME}/.local/share/trackora"

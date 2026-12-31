@@ -34,7 +34,7 @@ The **Python** package does not detect focus itself; run `python3 -m trackora` f
 1. Copy the UUID folder to your user extensions directory (the folder name **must** match `uuid` in `metadata.json`):
 
    ```bash
-   EXT_UUID=trackora@trackora.dev
+   EXT_UUID=trackora@samxop123.github.io
    SRC="/path/to/Trackora/shell-extension/${EXT_UUID}"
    DEST="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
    mkdir -p "${DEST}"
@@ -46,7 +46,7 @@ The **Python** package does not detect focus itself; run `python3 -m trackora` f
 3. Enable the extension:
 
    ```bash
-   gnome-extensions enable trackora@trackora.dev
+   gnome-extensions enable trackora@samxop123.github.io
    ```
 
    Or use **Extensions** (gnome-extensions-app): turn **Trackora** on.
@@ -75,13 +75,13 @@ The **Python** package does not detect focus itself; run `python3 -m trackora` f
    journalctl --user -f -o cat | grep --line-buffered Trackora
    ```
 
-4. **Confirm it is loaded.** Open **Extensions** and ensure Trackora shows as **On** with no error badge. For deeper diagnostics, open Looking Glass (`Alt`+`F2`, run `lg`), open the **Errors** tab, and look for stack traces mentioning `trackora@trackora.dev`.
+4. **Confirm it is loaded.** Open **Extensions** and ensure Trackora shows as **On** with no error badge. For deeper diagnostics, open Looking Glass (`Alt`+`F2`, run `lg`), open the **Errors** tab, and look for stack traces mentioning `trackora@samxop123.github.io`.
 
 ## Disable / remove
 
 ```bash
-gnome-extensions disable trackora@trackora.dev
-rm -rf "${HOME}/.local/share/gnome-shell/extensions/trackora@trackora.dev"
+gnome-extensions disable trackora@samxop123.github.io
+rm -rf "${HOME}/.local/share/gnome-shell/extensions/trackora@samxop123.github.io"
 ```
 
 Then log out and in again (or restart the session) if the shell keeps a stale reference.
@@ -90,8 +90,8 @@ Then log out and in again (or restart the session) if the shell keeps a stale re
 
 ```bash
 cd shell-extension
-zip -r trackora@trackora.dev.zip trackora@trackora.dev
-gnome-extensions install --force trackora@trackora.dev.zip
+zip -r trackora@samxop123.github.io.zip trackora@samxop123.github.io
+gnome-extensions install --force trackora@samxop123.github.io.zip
 ```
 
 Use `--force` when upgrading an existing copy.
