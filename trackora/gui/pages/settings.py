@@ -18,11 +18,13 @@ from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -35,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from trackora.database.dashboard import DashboardRepository
+from trackora.gui.theme import DARK_THEMES, theme_manager
 from trackora.utils.settings import settings_manager
 from trackora.utils.paths import default_database_path, default_state_path, get_asset_path
 from trackora.window_state import read_window_state
@@ -49,6 +52,7 @@ _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
+_ACCENT_SOFT = "#2563eb"
 _RED = "#ef4444"
 _GREEN = "#34d399"
 _ORANGE = "#f59e0b"
@@ -126,10 +130,10 @@ class AddExcludedAppDialog(QDialog):
             QPushButton#primaryBtn {{
                 background-color: {_ACCENT};
                 color: #ffffff;
-                border: 1px solid #2563eb;
+                border: 1px solid {_ACCENT_SOFT};
             }}
             QPushButton#primaryBtn:hover {{
-                background-color: #2563eb;
+                background-color: {_ACCENT_SOFT};
             }}
             QPushButton#primaryBtn:disabled {{
                 background-color: {_CARD_BORDER};
@@ -236,6 +240,65 @@ class AddExcludedAppDialog(QDialog):
         if self.selected_app:
             self.accept()
 
+
+class AddDistractionAppDialog(AddExcludedAppDialog):
+    """Searchable dialog to add a distracting app and configure its daily alert limit."""
+
+    def __init__(
+        self,
+        detected_apps: list[str],
+        already_configured: list[str],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(detected_apps, already_configured, parent)
+        self.setWindowTitle("Add Distraction Timer")
+        self.selected_minutes: int = 30
+
+        lo = self.layout()
+        if isinstance(lo, QVBoxLayout):
+            limit_box = QFrame()
+            limit_box.setStyleSheet(
+                f"QFrame {{ background-color: {_CARD}; border: 1px solid {_CARD_BORDER}; border-radius: 8px; }}"
+            )
+            l_lo = QHBoxLayout(limit_box)
+            l_lo.setContentsMargins(12, 10, 12, 10)
+            l_lo.setSpacing(8)
+
+            lbl = QLabel("Daily limit (minutes):")
+            lbl.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: 13px; font-weight: 600; border: none; background: transparent;")
+            l_lo.addWidget(lbl)
+
+            self._minutes_spin = QSpinBox()
+            self._minutes_spin.setRange(1, 720)
+            self._minutes_spin.setValue(30)
+            self._minutes_spin.setSuffix(" min")
+            self._minutes_spin.setStyleSheet(
+                f"QSpinBox {{ background-color: {_CARD_LIGHTER}; color: {_TEXT_PRIMARY}; "
+                f"border: 1px solid {_CARD_BORDER}; border-radius: 6px; padding: 4px 8px; font-size: 13px; }}"
+            )
+            self._minutes_spin.valueChanged.connect(self._on_minutes_changed)
+            l_lo.addWidget(self._minutes_spin)
+
+            for preset in (15, 30, 60, 120):
+                pbtn = QPushButton(f"{preset}m" if preset < 60 else f"{preset // 60}h")
+                pbtn.setCursor(Qt.CursorShape.PointingHandCursor)
+                pbtn.setStyleSheet(
+                    f"QPushButton {{ background: {_CARD_LIGHTER}; color: {_TEXT_SECONDARY}; "
+                    f"border: 1px solid {_CARD_BORDER}; border-radius: 5px; padding: 4px 8px; font-size: 11px; font-weight: 600; }}"
+                    f"QPushButton:hover {{ color: {_TEXT_PRIMARY}; border-color: {_ACCENT}; }}"
+                )
+                pbtn.clicked.connect(lambda _, m=preset: self._minutes_spin.setValue(m))
+                l_lo.addWidget(pbtn)
+
+            l_lo.addStretch(1)
+            lo.insertWidget(max(0, lo.count() - 1), limit_box)
+
+        self.add_btn.setText("Set Timer")
+
+    def _on_minutes_changed(self, value: int) -> None:
+        self.selected_minutes = int(value)
+
+
 _BG = "#0d1117"
 _CARD = "#141a23"
 _CARD_LIGHTER = "#171f2a"
@@ -244,6 +307,7 @@ _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
+_ACCENT_SOFT = "#2563eb"
 _RED = "#ef4444"
 _GREEN = "#34d399"
 _ORANGE = "#f59e0b"
@@ -675,6 +739,8 @@ class SettingsPage(QWidget):
     """Application settings dashboard."""
 
     data_reset_requested = Signal()
+    theme_selected = Signal(str)
+    distraction_limits_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -741,6 +807,10 @@ class SettingsPage(QWidget):
         # Select Tracking by default
         self._on_tab_clicked("Tracking")
 
+    def select_tab(self, category: str) -> None:
+        if category in self.tabs:
+            self._on_tab_clicked(category)
+
     def _on_tab_clicked(self, category: str) -> None:
         for cat, btn in self.tabs.items():
             btn.set_active(cat == category)
@@ -768,9 +838,14 @@ class SettingsPage(QWidget):
     # ── TABS ─────────────────────────────────────────────────────────────────
 
     def _build_general_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; } QWidget { background: transparent; }")
+
         w = QWidget()
         lo = QVBoxLayout(w)
-        lo.setContentsMargins(0, 0, 0, 0)
+        lo.setContentsMargins(0, 0, 12, 0)
         lo.setSpacing(24)
 
         card = _Card()
@@ -796,7 +871,7 @@ class SettingsPage(QWidget):
         
         clo.addWidget(_ControlRow("Notifications", 
             _create_switch(settings_manager.get("desktop_notifications"), lambda c: settings_manager.set("desktop_notifications", c)),
-            "Show alerts for focus goals and system events."
+            "Show alerts for focus goals, distraction timers, and system events."
         ))
         self._add_separator(clo)
         
@@ -806,8 +881,77 @@ class SettingsPage(QWidget):
         ))
 
         lo.addWidget(card)
+
+        # Appearance (Dark Themes Only)
+        theme_card = _Card()
+        tlo = QVBoxLayout(theme_card)
+        tlo.setContentsMargins(24, 18, 24, 20)
+        tlo.setSpacing(14)
+
+        th_title = QLabel("Appearance — Dark Themes")
+        th_title.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: 15px; font-weight: 700; background: transparent;")
+        tlo.addWidget(th_title)
+
+        th_sub = QLabel("Choose a curated dark palette for Trackora. Switches apply immediately across all charts and views.")
+        th_sub.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 12px; background: transparent;")
+        th_sub.setWordWrap(True)
+        tlo.addWidget(th_sub)
+
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        active_id = theme_manager.theme_id
+
+        for idx, theme in enumerate(DARK_THEMES.values()):
+            is_active = theme.id == active_id
+            btn = QPushButton()
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setMinimumHeight(86)
+            border_css = f"2px solid {theme.accent}" if is_active else f"1px solid {_CARD_BORDER}"
+            bg_css = theme.card_lighter if is_active else _CARD_LIGHTER
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {bg_css}; border: {border_css}; border-radius: 10px; text-align: left; padding: 10px; }}"
+                f"QPushButton:hover {{ border: 2px solid {theme.accent}; background-color: {theme.card}; }}"
+            )
+            btn.clicked.connect(lambda _, tid=theme.id: self.theme_selected.emit(tid))
+
+            blo = QVBoxLayout(btn)
+            blo.setContentsMargins(10, 8, 10, 8)
+            blo.setSpacing(6)
+
+            top_row = QHBoxLayout()
+            top_row.setSpacing(6)
+            for swatch_hex in (theme.bg, theme.card, theme.accent):
+                dot = QLabel()
+                dot.setFixedSize(12, 12)
+                dot.setStyleSheet(
+                    f"background-color: {swatch_hex}; border: 1px solid rgba(255,255,255,0.22); border-radius: 6px;"
+                )
+                top_row.addWidget(dot)
+            top_row.addStretch(1)
+            if is_active:
+                badge = QLabel("ACTIVE")
+                badge.setStyleSheet(
+                    f"color: {theme.accent_light}; font-size: 9px; font-weight: 800; "
+                    f"background: rgba(255,255,255,0.06); border-radius: 4px; padding: 2px 6px;"
+                )
+                top_row.addWidget(badge)
+            blo.addLayout(top_row)
+
+            name_lbl = QLabel(theme.name)
+            name_lbl.setStyleSheet(f"color: {theme.text_primary}; font-size: 13px; font-weight: 700; background: transparent;")
+            blo.addWidget(name_lbl)
+
+            sub_lbl = QLabel(theme.subtitle)
+            sub_lbl.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px; background: transparent;")
+            blo.addWidget(sub_lbl)
+
+            grid.addWidget(btn, idx // 3, idx % 3)
+
+        tlo.addLayout(grid)
+        lo.addWidget(theme_card)
         lo.addStretch(1)
-        return w
+        scroll.setWidget(w)
+        return scroll
 
     def _add_separator(self, layout: QVBoxLayout) -> None:
         sep = QFrame()
@@ -1001,14 +1145,14 @@ class SettingsPage(QWidget):
             QPushButton {{
                 background-color: {_ACCENT};
                 color: #ffffff;
-                border: 1px solid #2563eb;
+                border: 1px solid {_ACCENT_SOFT};
                 border-radius: 6px;
                 padding: 8px 16px;
                 font-size: 13px;
                 font-weight: 600;
             }}
             QPushButton:hover {{
-                background-color: #2563eb;
+                background-color: {_ACCENT_SOFT};
             }}
         """)
         self._add_app_btn.clicked.connect(self._on_add_excluded_app)
@@ -1024,6 +1168,57 @@ class SettingsPage(QWidget):
         lo.addWidget(card3)
 
         self._render_excluded_apps_list()
+
+        # Distraction Timers & Alerts
+        card4 = _Card()
+        clo4 = QVBoxLayout(card4)
+        clo4.setContentsMargins(24, 20, 24, 20)
+        clo4.setSpacing(16)
+
+        dt_hdr_layout = QHBoxLayout()
+        dt_hdr_layout.setSpacing(12)
+
+        dt_vlo = QVBoxLayout()
+        dt_vlo.setSpacing(2)
+
+        dt_title = QLabel("Distraction Timers & Alerts")
+        dt_title.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: 15px; font-weight: 700; background: transparent;")
+        dt_vlo.addWidget(dt_title)
+
+        dt_sub = QLabel("Set daily usage limits on distracting apps and receive a desktop alert when reached.")
+        dt_sub.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 12px; background: transparent;")
+        dt_vlo.addWidget(dt_sub)
+
+        dt_hdr_layout.addLayout(dt_vlo, 1)
+
+        self._add_distraction_btn = QPushButton("+ Add Distraction App")
+        self._add_distraction_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._add_distraction_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {_ACCENT};
+                color: #ffffff;
+                border: 1px solid {_ACCENT_SOFT};
+                border-radius: 6px;
+                padding: 8px 16px;
+                font-size: 13px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background-color: {_ACCENT_SOFT};
+            }}
+        """)
+        self._add_distraction_btn.clicked.connect(self._on_add_distraction_app)
+        dt_hdr_layout.addWidget(self._add_distraction_btn)
+
+        clo4.addLayout(dt_hdr_layout)
+        self._add_separator(clo4)
+
+        self._distraction_list_layout = QVBoxLayout()
+        self._distraction_list_layout.setSpacing(8)
+        clo4.addLayout(self._distraction_list_layout)
+
+        lo.addWidget(card4)
+        self._render_distraction_limits_list()
 
         lo.addStretch(1)
         scroll.setWidget(w)
@@ -1099,6 +1294,83 @@ class SettingsPage(QWidget):
         if self._repository:
             self._repository.invalidate_cache()
         self.data_reset_requested.emit()
+
+    def _render_distraction_limits_list(self) -> None:
+        if not hasattr(self, "_distraction_list_layout"):
+            return
+
+        while self._distraction_list_layout.count():
+            item = self._distraction_list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        limits = settings_manager.get_distraction_limits()
+        if not limits:
+            empty_lbl = QLabel("No distraction timers configured.")
+            empty_lbl.setStyleSheet(f"color: {_TEXT_MUTED}; font-size: 13px; font-style: italic; padding: 6px 0;")
+            self._distraction_list_layout.addWidget(empty_lbl)
+            return
+
+        for app, mins in sorted(limits.items(), key=lambda kv: kv[0].casefold()):
+            row_widget = QWidget()
+            r_lo = QHBoxLayout(row_widget)
+            r_lo.setContentsMargins(0, 4, 0, 4)
+
+            app_lbl = QLabel(app)
+            app_lbl.setStyleSheet(f"color: {_TEXT_PRIMARY}; font-size: 14px; font-weight: 600;")
+            r_lo.addWidget(app_lbl, 1)
+
+            hrs, rem_m = divmod(int(mins), 60)
+            limit_str = f"{hrs}h {rem_m}m / day" if hrs and rem_m else (f"{hrs}h / day" if hrs else f"{rem_m}m / day")
+            limit_badge = QLabel(limit_str)
+            limit_badge.setStyleSheet(
+                f"color: {_ORANGE}; background: rgba(245, 158, 11, 0.12); "
+                f"border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 6px; "
+                f"padding: 3px 10px; font-size: 12px; font-weight: 600;"
+            )
+            r_lo.addWidget(limit_badge)
+
+            rem_btn = QPushButton("Remove")
+            rem_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            rem_btn.setStyleSheet(f"""
+                QPushButton {{
+                    background: transparent;
+                    color: {_RED};
+                    border: 1px solid rgba(239, 68, 68, 0.4);
+                    border-radius: 6px;
+                    padding: 4px 12px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background: rgba(239, 68, 68, 0.15);
+                    border-color: {_RED};
+                }}
+            """)
+            rem_btn.clicked.connect(lambda _, a=app: self._on_remove_distraction_app(a))
+            r_lo.addWidget(rem_btn)
+
+            self._distraction_list_layout.addWidget(row_widget)
+
+    def _on_add_distraction_app(self) -> None:
+        detected = []
+        if self._repository:
+            try:
+                detected = self._repository.get_all_detected_applications()
+            except Exception:
+                detected = []
+        already = list(settings_manager.get_distraction_limits().keys())
+
+        dialog = AddDistractionAppDialog(detected, already, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.selected_app:
+            settings_manager.set_distraction_limit(dialog.selected_app, dialog.selected_minutes)
+            self._render_distraction_limits_list()
+            self.distraction_limits_changed.emit()
+
+    def _on_remove_distraction_app(self, app_name: str) -> None:
+        settings_manager.remove_distraction_limit(app_name)
+        self._render_distraction_limits_list()
+        self.distraction_limits_changed.emit()
 
     def _on_interval_changed(self, val: int) -> None:
         settings_manager.set("tracking_interval_seconds", val)

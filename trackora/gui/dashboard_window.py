@@ -23,6 +23,7 @@ from trackora.gui.pages import (
 )
 from trackora.gui.ui_common import PageTransitionHelper
 
+from trackora.gui.theme import theme_manager
 from trackora.utils.paths import get_asset_path
 from trackora.utils.settings import settings_manager
 # ── Color tokens ─────────────────────────────────────────────────────────────
@@ -33,8 +34,16 @@ _TEXT_PRIMARY = "#e6edf5"
 _TEXT_SECONDARY = "#8b9bb4"
 _TEXT_MUTED = "#566a82"
 _ACCENT = "#3b82f6"
+_ACCENT_SOFT = "#2563eb"
+_ACCENT_LIGHT = "#60a5fa"
 _NAV_ACTIVE_BG = "#152035"
 _NAV_HOVER_BG = "#121b28"
+
+
+def _aqc(hex_color: str, alpha: int) -> QColor:
+    c = QColor(hex_color)
+    c.setAlpha(alpha)
+    return c
 
 # ── Navigation definitions ──────────────────────────────────────────────────
 _NAV_ITEMS: list[tuple[str, str]] = [
@@ -209,13 +218,17 @@ class _NavButton(QWidget):
         # Draw ambient background & subtle border
         r_val = float(self._hover_anim.currentValue() or 0.0)
         if self._active:
-            bg_color = QColor("#152035") if not self._pressed else QColor("#111a2c")
-            border_color = QColor(59, 130, 246, int(255 * 0.18))
+            active_c = QColor(_NAV_ACTIVE_BG)
+            bg_color = active_c if not self._pressed else active_c.darker(115)
+            border_color = _aqc(_ACCENT, int(255 * 0.22))
         else:
             # Animate from transparent to hover background color
             alpha = int(255 * r_val)
-            bg_color = QColor(18, 27, 40, alpha) if not self._pressed else QColor(14, 21, 32, alpha)
-            border_color = QColor(139, 155, 180, int(255 * 0.06 * r_val))
+            hover_c = QColor(_NAV_HOVER_BG)
+            bg_color = QColor(hover_c.red(), hover_c.green(), hover_c.blue(), alpha)
+            if self._pressed:
+                bg_color = bg_color.darker(115)
+            border_color = _aqc(_TEXT_SECONDARY, int(255 * 0.06 * r_val))
 
         painter.setBrush(QBrush(bg_color))
         painter.setPen(QPen(border_color, 1.0))
@@ -297,11 +310,11 @@ class _QuoteCard(QWidget):
         w = self.width()
         
         line_grad = QLinearGradient(0, y, w, y)
-        line_grad.setColorAt(0, QColor(59, 130, 246, 0))
-        line_grad.setColorAt(0.3, QColor(59, 130, 246, 30))
-        line_grad.setColorAt(0.5, QColor(59, 130, 246, 200))
-        line_grad.setColorAt(0.7, QColor(59, 130, 246, 30))
-        line_grad.setColorAt(1, QColor(59, 130, 246, 0))
+        line_grad.setColorAt(0, _aqc(_ACCENT, 0))
+        line_grad.setColorAt(0.3, _aqc(_ACCENT, 30))
+        line_grad.setColorAt(0.5, _aqc(_ACCENT, 200))
+        line_grad.setColorAt(0.7, _aqc(_ACCENT, 30))
+        line_grad.setColorAt(1, _aqc(_ACCENT, 0))
         
         painter.setPen(QPen(QBrush(line_grad), 1.5))
         painter.drawLine(15, y, w - 15, y)
@@ -309,8 +322,8 @@ class _QuoteCard(QWidget):
         cx, cy = w / 2, y
         for radius, alpha in [(12, 20), (7, 60), (3, 180), (1.5, 255)]:
             orb_grad = QRadialGradient(cx, cy, radius)
-            orb_grad.setColorAt(0, QColor(59, 130, 246, alpha))
-            orb_grad.setColorAt(1, QColor(59, 130, 246, 0))
+            orb_grad.setColorAt(0, _aqc(_ACCENT, alpha))
+            orb_grad.setColorAt(1, _aqc(_ACCENT, 0))
             painter.setBrush(QBrush(orb_grad))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QRectF(cx - radius, cy - radius, radius * 2, radius * 2))
@@ -409,6 +422,8 @@ class MainWindow(QMainWindow):
         self._repository = DashboardRepository(database_path)
         self._refresh_seconds = refresh_seconds
         self._selected_date = date.today()
+        self._distraction_alerted: set[tuple[date, str]] = set()
+        self._distraction_tick_counter = 0
 
         self.setWindowTitle("Trackora")
         logo_path = get_asset_path("trackora_logo.png")
@@ -469,6 +484,8 @@ class MainWindow(QMainWindow):
         self._settings_page = SettingsPage()
         self._settings_page.set_repository(self._repository)
         self._settings_page.data_reset_requested.connect(self._on_data_reset)
+        self._settings_page.theme_selected.connect(self._on_theme_changed)
+        self._settings_page.distraction_limits_changed.connect(self._on_distraction_limits_changed)
         self._stack.addWidget(self._settings_page)        # 6
 
         self._page_transitions = PageTransitionHelper(self._stack, duration_ms=120, parent=self)
@@ -553,8 +570,68 @@ class MainWindow(QMainWindow):
         self._tick_timer.timeout.connect(self._on_tick)
         self._tick_timer.start(1000)
 
+    def _on_distraction_limits_changed(self) -> None:
+        self._distraction_alerted.clear()
+
+    def _on_theme_changed(self, theme_id: str) -> None:
+        theme_manager.set_theme(theme_id)
+        self._apply_base_style()
+        self._apply_tray_menu_style()
+        old_central = self.centralWidget()
+        self._build_layout()
+        if old_central is not None:
+            old_central.deleteLater()
+        self._sidebar.set_active(6)
+        self._stack.setCurrentIndex(6)
+        self._settings_page.select_tab("General")
+        self._refresh_dashboard()
+
     def _on_tick(self):
         self._dashboard_page.tick_active_session()
+        self._distraction_tick_counter += 1
+        if self._distraction_tick_counter >= 5:
+            self._distraction_tick_counter = 0
+            self._check_distraction_alerts()
+
+    def _check_distraction_alerts(self) -> None:
+        if not bool(settings_manager.get("desktop_notifications")):
+            return
+        if settings_manager.is_tracking_paused():
+            return
+        if not settings_manager.get_distraction_limits():
+            return
+        try:
+            today = date.today()
+            snapshot = self._repository.load_snapshot(today)
+        except Exception:
+            return
+        active = snapshot.active_app
+        if active is None:
+            return
+        matched = settings_manager.match_distraction_limit(active.app_name, active.window_title or "")
+        if not matched:
+            return
+        rule_name, limit_minutes = matched
+        if (today, rule_name) in self._distraction_alerted:
+            return
+        total_seconds = 0
+        for item in snapshot.top_apps:
+            item_match = settings_manager.match_distraction_limit(item.app_name)
+            if item_match and item_match[0] == rule_name:
+                total_seconds += item.duration_seconds
+        if total_seconds < limit_minutes * 60:
+            return
+
+        self._distraction_alerted.add((today, rule_name))
+        used_mins = max(1, total_seconds // 60)
+        title = f"Distraction Limit Reached: {rule_name}"
+        body = f"You've spent {used_mins}m on {rule_name} today (limit: {limit_minutes}m)."
+        if hasattr(self, "_tray_icon") and self._tray_icon.isVisible():
+            from PySide6.QtWidgets import QSystemTrayIcon
+            self._tray_icon.showMessage(title, body, QSystemTrayIcon.MessageIcon.Warning, 6000)
+        if hasattr(self, "_refresh_toast"):
+            self._refresh_toast.show_message(title, body, timeout_ms=5000)
+            self._position_refresh_toast()
 
     def _on_dashboard_date_changed(self, offset: int):
         self._selected_date += timedelta(days=offset)
@@ -601,6 +678,38 @@ class MainWindow(QMainWindow):
             f"font-family: 'Inter', 'Cantarell', 'Segoe UI', sans-serif; }}"
         )
 
+    def _apply_tray_menu_style(self) -> None:
+        if not hasattr(self, "_tray_menu"):
+            return
+        t = theme_manager.current
+        self._tray_menu.setStyleSheet(f"""
+            QMenu {{
+                background-color: {t.card};
+                border: 1px solid {t.card_border};
+                border-radius: 6px;
+                padding: 3px;
+                font-family: 'Inter', 'Segoe UI', sans-serif;
+            }}
+            QMenu::item {{
+                background-color: transparent;
+                color: {t.text_primary};
+                padding: 5px 12px;
+                border-radius: 4px;
+                font-size: 12px;
+                font-weight: 500;
+                margin: 1px 1px;
+            }}
+            QMenu::item:selected {{
+                background-color: {t.nav_active_bg};
+                color: #ffffff;
+            }}
+            QMenu::separator {{
+                height: 1px;
+                background-color: {t.card_border};
+                margin: 3px 4px;
+            }}
+        """)
+
     def _setup_tray_icon(self):
         from PySide6.QtWidgets import QSystemTrayIcon, QMenu
         from PySide6.QtGui import QAction
@@ -618,35 +727,7 @@ class MainWindow(QMainWindow):
 
         # Create clean, stable tray context menu
         self._tray_menu = QMenu(self)
-
-        # Compact dark theme QSS matching Trackora's UI
-        self._tray_menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: #141a23;
-                border: 1px solid #1f293d;
-                border-radius: 6px;
-                padding: 3px;
-                font-family: 'Inter', 'Segoe UI', sans-serif;
-            }}
-            QMenu::item {{
-                background-color: transparent;
-                color: {_TEXT_PRIMARY};
-                padding: 5px 12px;
-                border-radius: 4px;
-                font-size: 12px;
-                font-weight: 500;
-                margin: 1px 1px;
-            }}
-            QMenu::item:selected {{
-                background-color: #1e293b;
-                color: #ffffff;
-            }}
-            QMenu::separator {{
-                height: 1px;
-                background-color: #1f293d;
-                margin: 3px 4px;
-            }}
-        """)
+        self._apply_tray_menu_style()
 
         self._tray_menu.aboutToShow.connect(self._update_tray_menu)
         self._update_tray_menu()
