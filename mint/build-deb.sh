@@ -71,13 +71,13 @@ python3 -m PyInstaller \
     --specpath "${BUILD_WORK}" \
     --distpath "${BUILD_WORK}/pyi-dist" \
     --name="trackora-dashboard" \
-    --add-data="trackora/assets:trackora/assets" \
+    --add-data="${ROOT_DIR}/trackora/assets:trackora/assets" \
     --collect-submodules="trackora" \
     --hidden-import="trackora.x11" \
     --hidden-import="trackora.x11.session" \
     --hidden-import="trackora.x11.tracker" \
     "${EXCLUDES[@]}" \
-    trackora/gui/__main__.py
+    "${ROOT_DIR}/trackora/gui/__main__.py"
 
 echo "[2/4] Building trackora daemon binary via PyInstaller..."
 python3 -m PyInstaller \
@@ -92,7 +92,7 @@ python3 -m PyInstaller \
     --hidden-import="trackora.x11.session" \
     --hidden-import="trackora.x11.tracker" \
     "${EXCLUDES[@]}" \
-    trackora/__main__.py
+    "${ROOT_DIR}/trackora/__main__.py"
 
 echo "[3/4] Staging /opt/trackora and desktop integration files..."
 cp -a "${BUILD_WORK}/pyi-dist/trackora-dashboard/." "${STAGE_DIR}/opt/trackora/"
