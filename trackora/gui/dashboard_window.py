@@ -100,6 +100,11 @@ class _ToastPopup(QWidget):
         self._hide_timer.timeout.connect(self.hide_with_animation)
 
     def show_message(self, title: str, message: str, timeout_ms: int = 3000) -> None:
+        self._hide_timer.stop()
+        for anim in (self._fade_in, self._fade_out, self._move_in, self._move_out):
+            if anim is not None:
+                anim.stop()
+
         self._title.setText(title)
         self._message.setText(message)
         self.adjustSize()
@@ -132,6 +137,10 @@ class _ToastPopup(QWidget):
             return
 
         self._hide_timer.stop()
+        for anim in (self._fade_in, self._fade_out, self._move_in, self._move_out):
+            if anim is not None:
+                anim.stop()
+
         current_geom = self.geometry()
         end_geom = QRect(current_geom.x(), current_geom.y() - 8, current_geom.width(), current_geom.height())
 
@@ -140,7 +149,7 @@ class _ToastPopup(QWidget):
         self._fade_out.setStartValue(self._opacity_effect.opacity())
         self._fade_out.setEndValue(0.0)
         self._fade_out.setEasingCurve(QEasingCurve.Type.InCubic)
-        self._fade_out.finished.connect(lambda: self.setVisible(False))
+        self._fade_out.finished.connect(self._finish_hide)
         self._fade_out.start()
 
         self._move_out = QPropertyAnimation(self, b"geometry", self)
@@ -149,6 +158,10 @@ class _ToastPopup(QWidget):
         self._move_out.setEndValue(end_geom)
         self._move_out.setEasingCurve(QEasingCurve.Type.InCubic)
         self._move_out.start()
+
+    def _finish_hide(self) -> None:
+        if self._opacity_effect.opacity() <= 0.05:
+            self.setVisible(False)
 
 
 class _NavButton(QWidget):
@@ -626,12 +639,7 @@ class MainWindow(QMainWindow):
         used_mins = max(1, total_seconds // 60)
         title = f"Distraction Limit Reached: {rule_name}"
         body = f"You've spent {used_mins}m on {rule_name} today (limit: {limit_minutes}m)."
-        if hasattr(self, "_tray_icon") and self._tray_icon.isVisible():
-            from PySide6.QtWidgets import QSystemTrayIcon
-            self._tray_icon.showMessage(title, body, QSystemTrayIcon.MessageIcon.Warning, 6000)
-        if hasattr(self, "_refresh_toast"):
-            self._refresh_toast.show_message(title, body, timeout_ms=5000)
-            self._position_refresh_toast()
+        self._send_desktop_notification(title, body, warning=True, timeout_ms=6000)
 
     def _on_dashboard_date_changed(self, offset: int):
         self._selected_date += timedelta(days=offset)
@@ -823,21 +831,42 @@ class MainWindow(QMainWindow):
             else:
                 self._restore_window()
 
+    def _send_desktop_notification(
+        self,
+        title: str,
+        message: str,
+        *,
+        warning: bool = False,
+        timeout_ms: int = 4000,
+    ) -> None:
+        """Send an OS-level desktop notification (WinRT toast on Windows, tray notification on Linux)."""
+        import sys
+
+        if sys.platform == "win32":
+            try:
+                from trackora.windows.notifications import send_windows_notification
+                logo_path = get_asset_path("trackora_logo.png")
+                if send_windows_notification(title, message, logo_path):
+                    return
+            except Exception:
+                pass
+
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if not hasattr(self, "_tray_icon") or not QSystemTrayIcon.supportsMessages():
+            return
+        icon = (
+            QSystemTrayIcon.MessageIcon.Warning
+            if warning
+            else QSystemTrayIcon.MessageIcon.Information
+        )
+        self._tray_icon.showMessage(title, message, icon, timeout_ms)
+
     def _notify_user(self, title: str, message: str, timeout_ms: int = 2000) -> None:
         """Show a desktop tray notification if enabled in user preferences."""
-        from PySide6.QtWidgets import QSystemTrayIcon
-
         settings_manager.load()
         if not bool(settings_manager.get("desktop_notifications")):
             return
-        if not hasattr(self, "_tray_icon") or not QSystemTrayIcon.supportsMessages():
-            return
-        self._tray_icon.showMessage(
-            title,
-            message,
-            QSystemTrayIcon.MessageIcon.Information,
-            timeout_ms,
-        )
+        self._send_desktop_notification(title, message, warning=False, timeout_ms=timeout_ms)
 
     def closeEvent(self, event):
         settings_manager.load()
