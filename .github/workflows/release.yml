@@ -225,9 +225,62 @@ jobs:
           path: dist/trackora_*.deb
           if-no-files-found: error
 
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Android unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build Android Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+            export ANDROID_KEYSTORE_PATH="$(pwd)/release.keystore"
+          fi
+          ./gradlew assembleRelease --no-daemon
+          rm -f release.keystore
+
+      - name: Prepare named Android APK
+        working-directory: .
+        run: |
+          VERSION=$(python3 -c "import re; from pathlib import Path; m = re.search(r'^version\s*=\s*\"([^\"]+)\"', Path('pyproject.toml').read_text(), re.M); print(m.group(1))")
+          APK_SRC=$(find mobile/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          mkdir -p dist-android
+          cp "$APK_SRC" "dist-android/Trackora-Mobile-v${VERSION}.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-mobile-apk
+          path: dist-android/Trackora-Mobile-v*.apk
+          if-no-files-found: error
+
   release:
     name: Create GitHub Release
-    needs: [build-windows, build-linux, build-deb]
+    needs: [build-windows, build-linux, build-deb, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
