@@ -1,0 +1,21 @@
+# Gradle / Android build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific SDK path
+local.properties
+
+# IDE
+.idea/
+*.iml
+.navigation/
+
+# Signing material must never be committed
+*.keystore
+*.jks
+keystore.properties
